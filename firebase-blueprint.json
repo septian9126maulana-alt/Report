@@ -1,0 +1,460 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and role metadata isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Parent workspace document serving as the relational Master Gate for all inventory transfer collections.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "joinMode": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "maxLength": 16
+        },
+        "initialized": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "joinMode", "initialized", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Authenticated team member enrolled in a shared workspace via code or share link (zero PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"],
+          "maxLength": 16
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "workspaceId", "role", "displayName", "joinedAt", "updatedAt"]
+    },
+    "ItrRecord": {
+      "title": "ItrRecord",
+      "description": "Operational ITR master row with preparation, tracking, ITR, TOut, and TIn fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rowNo": { "type": "number" },
+        "prepare": { "type": "string", "maxLength": 120 },
+        "filter": { "type": "string", "maxLength": 160 },
+        "storeName": { "type": "string", "maxLength": 200 },
+        "dateCopy": { "type": "string", "maxLength": 64 },
+        "datePicking": { "type": "string", "maxLength": 64 },
+        "postingDate": { "type": "string", "maxLength": 64 },
+        "dateOfUpdate": { "type": "string", "maxLength": 64 },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "generationTime": { "type": "string", "maxLength": 64 },
+        "brand": { "type": "string", "maxLength": 120 },
+        "departureTime": { "type": "string", "maxLength": 64 },
+        "kmReadingDeparture": { "type": "string", "maxLength": 64 },
+        "placeOfDeparture": { "type": "string", "maxLength": 160 },
+        "arivelTime": { "type": "string", "maxLength": 64 },
+        "kmReadingArrival": { "type": "string", "maxLength": 64 },
+        "placeOfArrival": { "type": "string", "maxLength": 160 },
+        "storeEmpOrPax": { "type": "string", "maxLength": 160 },
+        "signature": { "type": "string", "maxLength": 120 },
+        "drDate": { "type": "string", "maxLength": 64 },
+        "dnNumber": { "type": "string", "maxLength": 80 },
+        "deliveryBrand": { "type": "string", "maxLength": 120 },
+        "hsf": { "type": "string", "maxLength": 80 },
+        "numOfItems": { "type": "string", "maxLength": 64 },
+        "numOfPcs": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "string", "maxLength": 80 },
+        "deliverySpacer": { "type": "string", "maxLength": 80 },
+        "awb": { "type": "string", "maxLength": 120 },
+        "dateDelivery": { "type": "string", "maxLength": 64 },
+        "driver": { "type": "string", "maxLength": 120 },
+        "policeNum": { "type": "string", "maxLength": 64 },
+        "dateReceived": { "type": "string", "maxLength": 64 },
+        "received": { "type": "string", "maxLength": 120 },
+        "itrNumber": { "type": "string", "maxLength": 80 },
+        "itrDate": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 160 },
+        "fromWarehouse": { "type": "string", "maxLength": 80 },
+        "toWarehouse": { "type": "string", "maxLength": 80 },
+        "itrQty": { "type": "number" },
+        "toNumber": { "type": "string", "maxLength": 80 },
+        "iReapToDocNumber": { "type": "string", "maxLength": 120 },
+        "toStatusCancel": { "type": "string", "maxLength": 32 },
+        "tOutDate": { "type": "string", "maxLength": 64 },
+        "tOutQty": { "type": "number" },
+        "tInNumber": { "type": "string", "maxLength": 80 },
+        "iReapTInDocNumber": { "type": "string", "maxLength": 120 },
+        "tInStatusCancel": { "type": "string", "maxLength": 32 },
+        "tInDate": { "type": "string", "maxLength": 64 },
+        "tInQty": { "type": "number" },
+        "status": { "type": "string", "enum": ["Open", "TIn", "Closed", "Cancel Y", ""], "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "toRemarks": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "workspaceId", "rowNo", "prepare", "filter", "storeName",
+        "dateCopy", "datePicking", "postingDate", "dateOfUpdate", "dueDate", "generationTime",
+        "brand", "itrNumber", "itrDate", "reason", "fromWarehouse", "toWarehouse", "itrQty",
+        "toNumber", "iReapToDocNumber", "toStatusCancel", "tOutDate", "tOutQty",
+        "tInNumber", "iReapTInDocNumber", "tInStatusCancel", "tInDate", "tInQty",
+        "status", "remarks", "toRemarks", "createdAt", "updatedAt"
+      ]
+    },
+    "ItrReportRecord": {
+      "title": "ItrReportRecord",
+      "description": "Independent ITR - TOut - TIn Report record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rowNo": { "type": "number" },
+        "brand": { "type": "string", "maxLength": 120 },
+        "itrNumber": { "type": "string", "maxLength": 80 },
+        "itrStatus": { "type": "string", "enum": ["Open", "TIn", "Closed", "Cancel Y", ""], "maxLength": 20 },
+        "itrDate": { "type": "string", "maxLength": 64 },
+        "fromWh": { "type": "string", "maxLength": 80 },
+        "toWh": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 160 },
+        "itrQty": { "type": "number" },
+        "toNumber": { "type": "string", "maxLength": 80 },
+        "iReapToDocNumber": { "type": "string", "maxLength": 120 },
+        "toStatusCancel": { "type": "string", "maxLength": 32 },
+        "toDate": { "type": "string", "maxLength": 64 },
+        "toQty": { "type": "number" },
+        "tInNumber": { "type": "string", "maxLength": 80 },
+        "iReapTInDocNumber": { "type": "string", "maxLength": 120 },
+        "tInStatusCancel": { "type": "string", "maxLength": 32 },
+        "tInDate": { "type": "string", "maxLength": 64 },
+        "tInQty": { "type": "number" },
+        "itrRemarks": { "type": "string", "maxLength": 500 },
+        "toRemarks": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "workspaceId", "rowNo", "brand", "itrNumber", "itrStatus", "itrDate",
+        "fromWh", "toWh", "reason", "itrQty", "toNumber", "iReapToDocNumber", "toStatusCancel",
+        "toDate", "toQty", "tInNumber", "iReapTInDocNumber", "tInStatusCancel", "tInDate",
+        "tInQty", "itrRemarks", "toRemarks", "createdAt", "updatedAt"
+      ]
+    },
+    "PoReportRecord": {
+      "title": "PoReportRecord",
+      "description": "SO (72-col with Delivery & Logistics) and Intercompany Report (41-col) document record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rowNo": { "type": "number" },
+        "prepare": { "type": "string", "maxLength": 120 },
+        "filter": { "type": "string", "maxLength": 160 },
+        "storeName": { "type": "string", "maxLength": 200 },
+        "dateCopy": { "type": "string", "maxLength": 64 },
+        "datePicking": { "type": "string", "maxLength": 64 },
+        "postingDate": { "type": "string", "maxLength": 64 },
+        "dateOfUpdate": { "type": "string", "maxLength": 64 },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "generationTime": { "type": "string", "maxLength": 64 },
+        "brand": { "type": "string", "maxLength": 120 },
+        "departureTime": { "type": "string", "maxLength": 64 },
+        "kmReadingDeparture": { "type": "string", "maxLength": 64 },
+        "placeOfDeparture": { "type": "string", "maxLength": 160 },
+        "arivelTime": { "type": "string", "maxLength": 64 },
+        "kmReadingArrival": { "type": "string", "maxLength": 64 },
+        "placeOfArrival": { "type": "string", "maxLength": 160 },
+        "storeEmpOrPax": { "type": "string", "maxLength": 160 },
+        "signature": { "type": "string", "maxLength": 120 },
+        "drDate": { "type": "string", "maxLength": 64 },
+        "dnNumber": { "type": "string", "maxLength": 80 },
+        "deliveryBrand": { "type": "string", "maxLength": 120 },
+        "hsf": { "type": "string", "maxLength": 80 },
+        "numOfItems": { "type": "string", "maxLength": 64 },
+        "numOfPcs": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "string", "maxLength": 80 },
+        "deliverySpacer": { "type": "string", "maxLength": 80 },
+        "awb": { "type": "string", "maxLength": 120 },
+        "dateDelivery": { "type": "string", "maxLength": 64 },
+        "driver": { "type": "string", "maxLength": 120 },
+        "policeNum": { "type": "string", "maxLength": 64 },
+        "dateReceived": { "type": "string", "maxLength": 64 },
+        "received": { "type": "string", "maxLength": 120 },
+        "storeCode": { "type": "string", "maxLength": 80 },
+        "poGps": { "type": "string", "maxLength": 80 },
+        "poStatus": { "type": "string", "maxLength": 40 },
+        "poStatusCancel": { "type": "string", "maxLength": 32 },
+        "poDate": { "type": "string", "maxLength": 64 },
+        "poQty": { "type": "number" },
+        "poRemarks": { "type": "string", "maxLength": 500 },
+        "soYuna": { "type": "string", "maxLength": 80 },
+        "soStatus": { "type": "string", "maxLength": 40 },
+        "soStatusCancel": { "type": "string", "maxLength": 32 },
+        "soDate": { "type": "string", "maxLength": 64 },
+        "soQty": { "type": "number" },
+        "soRemarks": { "type": "string", "maxLength": 500 },
+        "doYuna": { "type": "string", "maxLength": 80 },
+        "doStatus": { "type": "string", "maxLength": 40 },
+        "doStatusCancel": { "type": "string", "maxLength": 32 },
+        "doDate": { "type": "string", "maxLength": 64 },
+        "doQty": { "type": "number" },
+        "doRemarks": { "type": "string", "maxLength": 500 },
+        "grpoGps": { "type": "string", "maxLength": 80 },
+        "grpoStatus": { "type": "string", "maxLength": 40 },
+        "grpoStatusCancel": { "type": "string", "maxLength": 32 },
+        "grpoDate": { "type": "string", "maxLength": 64 },
+        "grpoQty": { "type": "number" },
+        "grpoRemarks": { "type": "string", "maxLength": 500 },
+        "toNumber": { "type": "string", "maxLength": 80 },
+        "toDate": { "type": "string", "maxLength": 64 },
+        "toQty": { "type": "number" },
+        "tiNumber": { "type": "string", "maxLength": 80 },
+        "iReapTiDocNumber": { "type": "string", "maxLength": 120 },
+        "tiDate": { "type": "string", "maxLength": 64 },
+        "tiQty": { "type": "number" },
+        "toReturNumber": { "type": "string", "maxLength": 80 },
+        "iReapToReturDocNumber": { "type": "string", "maxLength": 120 },
+        "toReturDate": { "type": "string", "maxLength": 64 },
+        "toReturQty": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 160 },
+        "tiReturNumber": { "type": "string", "maxLength": 80 },
+        "tiReturDate": { "type": "string", "maxLength": 64 },
+        "tiReturQty": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "workspaceId", "rowNo",
+        "prepare", "filter", "storeName", "dateCopy", "datePicking", "postingDate", "dateOfUpdate", "dueDate", "generationTime",
+        "brand", "storeCode", "poGps", "poStatus", "poStatusCancel", "poDate", "poQty", "poRemarks",
+        "soYuna", "soStatus", "soStatusCancel", "soDate", "soQty", "soRemarks",
+        "doYuna", "doStatus", "doStatusCancel", "doDate", "doQty", "doRemarks",
+        "grpoGps", "grpoStatus", "grpoStatusCancel", "grpoDate", "grpoQty", "grpoRemarks",
+        "toNumber", "toDate", "toQty", "tiNumber", "iReapTiDocNumber", "tiDate", "tiQty",
+        "toReturNumber", "iReapToReturDocNumber", "toReturDate", "toReturQty", "reason",
+        "tiReturNumber", "tiReturDate", "tiReturQty", "createdAt", "updatedAt"
+      ]
+    },
+    "ItrListRecord": {
+      "title": "ItrListRecord",
+      "description": "List of SO / ITR tracking document record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rowNo": { "type": "number" },
+        "dateCopy": { "type": "string", "maxLength": 64 },
+        "documentNumber": { "type": "string", "maxLength": 80 },
+        "postingDate": { "type": "string", "maxLength": 64 },
+        "dateOfUpdate": { "type": "string", "maxLength": 64 },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "generationTime": { "type": "string", "maxLength": 64 },
+        "filter": { "type": "string", "maxLength": 160 },
+        "toWarehouseCode": { "type": "string", "maxLength": 80 },
+        "storeName": { "type": "string", "maxLength": 200 },
+        "customerVendorCode": { "type": "string", "maxLength": 80 },
+        "totalQuantity": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "documentStatus": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "workspaceId", "rowNo", "dateCopy", "documentNumber",
+        "postingDate", "dateOfUpdate", "dueDate", "generationTime", "filter",
+        "toWarehouseCode", "storeName", "customerVendorCode", "totalQuantity",
+        "remarks", "documentStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "StoreItem": {
+      "title": "StoreItem",
+      "description": "Master Warehouse / Store Name reference record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseCode": { "type": "string", "maxLength": 80 },
+        "warehouseName": { "type": "string", "maxLength": 200 },
+        "street": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 160 },
+        "buildingFloorRoom": { "type": "string", "maxLength": 160 },
+        "inactive": { "type": "string", "maxLength": 32 },
+        "warehouseType": { "type": "string", "maxLength": 80 },
+        "businessPartnerCode": { "type": "string", "maxLength": 80 },
+        "storePhoneNumber": { "type": "string", "maxLength": 64 },
+        "sqm": { "type": "string", "maxLength": 40 },
+        "staff": { "type": "string", "maxLength": 40 },
+        "openStore": { "type": "string", "maxLength": 64 },
+        "conceptStore": { "type": "string", "maxLength": 120 },
+        "channel": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "workspaceId", "warehouseCode", "warehouseName", "street", "city",
+        "state", "location", "buildingFloorRoom", "inactive", "warehouseType",
+        "businessPartnerCode", "storePhoneNumber", "sqm", "staff", "openStore",
+        "conceptStore", "channel", "createdAt", "updatedAt"
+      ]
+    },
+    "ActiveSession": {
+      "title": "ActiveSession",
+      "description": "Active browser session heartbeat for real-time presence count.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientLabel": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "workspaceId", "clientLabel", "createdAt", "updatedAt"]
+    },
+    "TableChunk": {
+      "title": "TableChunk",
+      "description": "Compact packed chunk of rows (tuple-v1) for high-throughput bulk import and real-time sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tableKey": {
+          "type": "string",
+          "enum": ["itrRecords", "itrGpsRecords", "itrReportRecords", "itrReportGpsRecords", "soReportRecords", "soGpsReportRecords", "soWholesaleYunaRecords", "soWholesaleGpsRecords", "intercompanyReportRecords", "itrListRecords", "stores", "appCustomization"],
+          "maxLength": 40
+        },
+        "chunkIndex": { "type": "number" },
+        "rowCount": { "type": "number" },
+        "encoding": { "type": "string", "enum": ["tuple-v1"], "maxLength": 20 },
+        "payload": { "type": "string", "maxLength": 450000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "workspaceId", "tableKey", "chunkIndex", "rowCount", "encoding", "payload", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profiles with strict owner/admin isolation."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Parent shared workspace document enforcing relational Master Gate."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Enrolled workspace members (owner + joined collaborators via share link/code)."
+    },
+    "/workspaces/{workspaceId}/itr_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ItrRecord" },
+      "description": "Master ITR operational table rows synced in real time."
+    },
+    "/workspaces/{workspaceId}/itr_report_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ItrReportRecord" },
+      "description": "Independent ITR - TOut - TIn Report table rows synced in real time."
+    },
+    "/workspaces/{workspaceId}/so_report_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PoReportRecord" },
+      "description": "SO (50-column) operational table rows synced in real time."
+    },
+    "/workspaces/{workspaceId}/intercompany_report_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PoReportRecord" },
+      "description": "Intercompany Report (41-column) table rows synced in real time."
+    },
+    "/workspaces/{workspaceId}/itr_list_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ItrListRecord" },
+      "description": "List of SO / ITR tracking rows synced in real time."
+    },
+    "/workspaces/{workspaceId}/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/StoreItem" },
+      "description": "Master Warehouse / Store Name rows synced in real time."
+    },
+    "/workspaces/{workspaceId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ActiveSession" },
+      "description": "Live connected client sessions for real-time presence count."
+    },
+    "/workspaces/{workspaceId}/table_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/TableChunk" },
+      "description": "Compact packed row chunks for fast bulk paste/import, custom app layout/tables, and real-time sync."
+    }
+  }
+}

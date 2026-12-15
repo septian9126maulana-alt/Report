@@ -1,0 +1,1002 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives (Phase 3)
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() == 'septian09maulana@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isTransferStatus(val) {
+      return val is string &&
+        val.size() <= 20 &&
+        val in ['Open', 'TIn', 'Closed', 'Cancel Y', ''];
+    }
+
+    function hasValidDeliveryFields(data) {
+      return (!('departureTime' in data) || isStr(data.departureTime, 64)) &&
+        (!('kmReadingDeparture' in data) || isStr(data.kmReadingDeparture, 64)) &&
+        (!('placeOfDeparture' in data) || isStr(data.placeOfDeparture, 160)) &&
+        (!('arivelTime' in data) || isStr(data.arivelTime, 64)) &&
+        (!('kmReadingArrival' in data) || isStr(data.kmReadingArrival, 64)) &&
+        (!('placeOfArrival' in data) || isStr(data.placeOfArrival, 160)) &&
+        (!('storeEmpOrPax' in data) || isStr(data.storeEmpOrPax, 160)) &&
+        (!('signature' in data) || isStr(data.signature, 120)) &&
+        (!('drDate' in data) || isStr(data.drDate, 64)) &&
+        (!('dnNumber' in data) || isStr(data.dnNumber, 80)) &&
+        (!('deliveryBrand' in data) || isStr(data.deliveryBrand, 120)) &&
+        (!('hsf' in data) || isStr(data.hsf, 80)) &&
+        (!('numOfItems' in data) || isStr(data.numOfItems, 64)) &&
+        (!('numOfPcs' in data) || isStr(data.numOfPcs, 64)) &&
+        (!('amount' in data) || isStr(data.amount, 80)) &&
+        (!('deliverySpacer' in data) || isStr(data.deliverySpacer, 80)) &&
+        (!('awb' in data) || isStr(data.awb, 120)) &&
+        (!('dateDelivery' in data) || isStr(data.dateDelivery, 64)) &&
+        (!('driver' in data) || isStr(data.driver, 120)) &&
+        (!('policeNum' in data) || isStr(data.policeNum, 64)) &&
+        (!('dateReceived' in data) || isStr(data.dateReceived, 64)) &&
+        (!('received' in data) || isStr(data.received, 120));
+    }
+
+    // Master Gate: relational parent & membership checks (never used inside allow list)
+    function workspaceExists(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return workspaceExists(workspaceId) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return workspaceExists(workspaceId) &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    function canAccessWorkspace(workspaceId) {
+      return isWorkspaceMember(workspaceId) || isWorkspaceOwner(workspaceId);
+    }
+
+    function isOpenWorkspace(workspaceId) {
+      return workspaceExists(workspaceId) &&
+        (
+          !('joinMode' in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data) ||
+          get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.joinMode == 'open'
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap + Expression-Lean)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      let req = ['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        isNonEmptyStr(data.email, 254) &&
+        isStr(data.displayName, 120) &&
+        data.role in ['admin', 'user'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      let req = ['ownerId', 'name', 'initialized', 'createdAt', 'updatedAt'];
+      let allowed = ['ownerId', 'name', 'joinMode', 'initialized', 'createdAt', 'updatedAt'];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyStr(data.name, 120) &&
+        (!('joinMode' in data) || data.joinMode in ['open', 'closed']) &&
+        data.initialized is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, workspaceId, memberId) {
+      let req = ['uid', 'workspaceId', 'role', 'displayName', 'joinedAt', 'updatedAt'];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.uid) &&
+        data.uid == memberId &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.role in ['owner', 'member'] &&
+        isStr(data.displayName, 120) &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidItrRecord(data, workspaceId) {
+      let req = [
+        'ownerId', 'workspaceId', 'rowNo', 'prepare', 'filter', 'storeName',
+        'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+        'brand', 'itrNumber', 'itrDate', 'reason', 'fromWarehouse', 'toWarehouse', 'itrQty',
+        'toNumber', 'iReapToDocNumber', 'toStatusCancel', 'tOutDate', 'tOutQty',
+        'tInNumber', 'iReapTInDocNumber', 'tInStatusCancel', 'tInDate', 'tInQty',
+        'status', 'remarks', 'toRemarks', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'workspaceId', 'rowNo', 'prepare', 'filter', 'storeName',
+        'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+        'brand',
+        'departureTime', 'kmReadingDeparture', 'placeOfDeparture', 'arivelTime',
+        'kmReadingArrival', 'placeOfArrival', 'storeEmpOrPax', 'signature',
+        'drDate', 'dnNumber', 'deliveryBrand', 'hsf', 'numOfItems', 'numOfPcs',
+        'amount', 'deliverySpacer', 'awb', 'dateDelivery', 'driver', 'policeNum',
+        'dateReceived', 'received',
+        'itrNumber', 'itrDate', 'reason', 'fromWarehouse', 'toWarehouse', 'itrQty',
+        'toNumber', 'iReapToDocNumber', 'toStatusCancel', 'tOutDate', 'tOutQty',
+        'tInNumber', 'iReapTInDocNumber', 'tInStatusCancel', 'tInDate', 'tInQty',
+        'status', 'remarks', 'toRemarks', 'createdAt', 'updatedAt'
+      ];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.rowNo is number &&
+        isStr(data.prepare, 120) &&
+        isStr(data.filter, 160) &&
+        isStr(data.storeName, 200) &&
+        isStr(data.dateCopy, 64) &&
+        isStr(data.datePicking, 64) &&
+        isStr(data.postingDate, 64) &&
+        isStr(data.dateOfUpdate, 64) &&
+        isStr(data.dueDate, 64) &&
+        isStr(data.generationTime, 64) &&
+        isStr(data.brand, 120) &&
+        hasValidDeliveryFields(data) &&
+        isStr(data.itrNumber, 80) &&
+        isStr(data.itrDate, 64) &&
+        isStr(data.reason, 160) &&
+        isStr(data.fromWarehouse, 80) &&
+        isStr(data.toWarehouse, 80) &&
+        data.itrQty is number &&
+        isStr(data.toNumber, 80) &&
+        isStr(data.iReapToDocNumber, 120) &&
+        isStr(data.toStatusCancel, 32) &&
+        isStr(data.tOutDate, 64) &&
+        data.tOutQty is number &&
+        isStr(data.tInNumber, 80) &&
+        isStr(data.iReapTInDocNumber, 120) &&
+        isStr(data.tInStatusCancel, 32) &&
+        isStr(data.tInDate, 64) &&
+        data.tInQty is number &&
+        isTransferStatus(data.status) &&
+        isStr(data.remarks, 500) &&
+        isStr(data.toRemarks, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidItrReportRecord(data, workspaceId) {
+      let req = [
+        'ownerId', 'workspaceId', 'rowNo', 'brand', 'itrNumber', 'itrStatus', 'itrDate',
+        'fromWh', 'toWh', 'reason', 'itrQty', 'toNumber', 'iReapToDocNumber', 'toStatusCancel',
+        'toDate', 'toQty', 'tInNumber', 'iReapTInDocNumber', 'tInStatusCancel', 'tInDate',
+        'tInQty', 'itrRemarks', 'toRemarks', 'createdAt', 'updatedAt'
+      ];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.rowNo is number &&
+        isStr(data.brand, 120) &&
+        isStr(data.itrNumber, 80) &&
+        isTransferStatus(data.itrStatus) &&
+        isStr(data.itrDate, 64) &&
+        isStr(data.fromWh, 80) &&
+        isStr(data.toWh, 80) &&
+        isStr(data.reason, 160) &&
+        data.itrQty is number &&
+        isStr(data.toNumber, 80) &&
+        isStr(data.iReapToDocNumber, 120) &&
+        isStr(data.toStatusCancel, 32) &&
+        isStr(data.toDate, 64) &&
+        data.toQty is number &&
+        isStr(data.tInNumber, 80) &&
+        isStr(data.iReapTInDocNumber, 120) &&
+        isStr(data.tInStatusCancel, 32) &&
+        isStr(data.tInDate, 64) &&
+        data.tInQty is number &&
+        isStr(data.itrRemarks, 500) &&
+        isStr(data.toRemarks, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPoReportRecord(data, workspaceId) {
+      let req = [
+        'ownerId', 'workspaceId', 'rowNo',
+        'prepare', 'filter', 'storeName', 'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+        'brand', 'storeCode', 'poGps', 'poStatus', 'poStatusCancel', 'poDate', 'poQty', 'poRemarks',
+        'soYuna', 'soStatus', 'soStatusCancel', 'soDate', 'soQty', 'soRemarks',
+        'doYuna', 'doStatus', 'doStatusCancel', 'doDate', 'doQty', 'doRemarks',
+        'grpoGps', 'grpoStatus', 'grpoStatusCancel', 'grpoDate', 'grpoQty', 'grpoRemarks',
+        'toNumber', 'toDate', 'toQty', 'tiNumber', 'iReapTiDocNumber', 'tiDate', 'tiQty',
+        'toReturNumber', 'iReapToReturDocNumber', 'toReturDate', 'toReturQty', 'reason',
+        'tiReturNumber', 'tiReturDate', 'tiReturQty', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'workspaceId', 'rowNo',
+        'prepare', 'filter', 'storeName', 'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+        'brand',
+        'departureTime', 'kmReadingDeparture', 'placeOfDeparture', 'arivelTime',
+        'kmReadingArrival', 'placeOfArrival', 'storeEmpOrPax', 'signature',
+        'drDate', 'dnNumber', 'deliveryBrand', 'hsf', 'numOfItems', 'numOfPcs',
+        'amount', 'deliverySpacer', 'awb', 'dateDelivery', 'driver', 'policeNum',
+        'dateReceived', 'received',
+        'storeCode', 'poGps', 'poStatus', 'poStatusCancel', 'poDate', 'poQty', 'poRemarks',
+        'soYuna', 'soStatus', 'soStatusCancel', 'soDate', 'soQty', 'soRemarks',
+        'doYuna', 'doStatus', 'doStatusCancel', 'doDate', 'doQty', 'doRemarks',
+        'grpoGps', 'grpoStatus', 'grpoStatusCancel', 'grpoDate', 'grpoQty', 'grpoRemarks',
+        'toNumber', 'toDate', 'toQty', 'tiNumber', 'iReapTiDocNumber', 'tiDate', 'tiQty',
+        'toReturNumber', 'iReapToReturDocNumber', 'toReturDate', 'toReturQty', 'reason',
+        'tiReturNumber', 'tiReturDate', 'tiReturQty', 'createdAt', 'updatedAt'
+      ];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.rowNo is number &&
+        isStr(data.prepare, 120) &&
+        isStr(data.filter, 160) &&
+        isStr(data.storeName, 200) &&
+        isStr(data.dateCopy, 64) &&
+        isStr(data.datePicking, 64) &&
+        isStr(data.postingDate, 64) &&
+        isStr(data.dateOfUpdate, 64) &&
+        isStr(data.dueDate, 64) &&
+        isStr(data.generationTime, 64) &&
+        isStr(data.brand, 120) &&
+        hasValidDeliveryFields(data) &&
+        isStr(data.storeCode, 80) &&
+        isStr(data.poGps, 80) &&
+        isStr(data.poStatus, 40) &&
+        isStr(data.poStatusCancel, 32) &&
+        isStr(data.poDate, 64) &&
+        data.poQty is number &&
+        isStr(data.poRemarks, 500) &&
+        isStr(data.soYuna, 80) &&
+        isStr(data.soStatus, 40) &&
+        isStr(data.soStatusCancel, 32) &&
+        isStr(data.soDate, 64) &&
+        data.soQty is number &&
+        isStr(data.soRemarks, 500) &&
+        isStr(data.doYuna, 80) &&
+        isStr(data.doStatus, 40) &&
+        isStr(data.doStatusCancel, 32) &&
+        isStr(data.doDate, 64) &&
+        data.doQty is number &&
+        isStr(data.doRemarks, 500) &&
+        isStr(data.grpoGps, 80) &&
+        isStr(data.grpoStatus, 40) &&
+        isStr(data.grpoStatusCancel, 32) &&
+        isStr(data.grpoDate, 64) &&
+        data.grpoQty is number &&
+        isStr(data.grpoRemarks, 500) &&
+        isStr(data.toNumber, 80) &&
+        isStr(data.toDate, 64) &&
+        data.toQty is number &&
+        isStr(data.tiNumber, 80) &&
+        isStr(data.iReapTiDocNumber, 120) &&
+        isStr(data.tiDate, 64) &&
+        data.tiQty is number &&
+        isStr(data.toReturNumber, 80) &&
+        isStr(data.iReapToReturDocNumber, 120) &&
+        isStr(data.toReturDate, 64) &&
+        data.toReturQty is number &&
+        isStr(data.reason, 160) &&
+        isStr(data.tiReturNumber, 80) &&
+        isStr(data.tiReturDate, 64) &&
+        data.tiReturQty is number &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidItrListRecord(data, workspaceId) {
+      let req = [
+        'ownerId', 'workspaceId', 'rowNo', 'dateCopy', 'documentNumber',
+        'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime', 'filter',
+        'toWarehouseCode', 'storeName', 'customerVendorCode', 'totalQuantity',
+        'remarks', 'documentStatus', 'createdAt', 'updatedAt'
+      ];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.rowNo is number &&
+        isStr(data.dateCopy, 64) &&
+        isStr(data.documentNumber, 80) &&
+        isStr(data.postingDate, 64) &&
+        isStr(data.dateOfUpdate, 64) &&
+        isStr(data.dueDate, 64) &&
+        isStr(data.generationTime, 64) &&
+        isStr(data.filter, 160) &&
+        isStr(data.toWarehouseCode, 80) &&
+        isStr(data.storeName, 200) &&
+        isStr(data.customerVendorCode, 80) &&
+        data.totalQuantity is number &&
+        isStr(data.remarks, 500) &&
+        isStr(data.documentStatus, 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStoreItem(data, workspaceId) {
+      let req = [
+        'ownerId', 'workspaceId', 'warehouseCode', 'warehouseName', 'street', 'city',
+        'state', 'location', 'buildingFloorRoom', 'inactive', 'warehouseType',
+        'businessPartnerCode', 'storePhoneNumber', 'sqm', 'staff', 'openStore',
+        'conceptStore', 'channel', 'createdAt', 'updatedAt'
+      ];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        isStr(data.warehouseCode, 80) &&
+        isStr(data.warehouseName, 200) &&
+        isStr(data.street, 300) &&
+        isStr(data.city, 120) &&
+        isStr(data.state, 120) &&
+        isStr(data.location, 160) &&
+        isStr(data.buildingFloorRoom, 160) &&
+        isStr(data.inactive, 32) &&
+        isStr(data.warehouseType, 80) &&
+        isStr(data.businessPartnerCode, 80) &&
+        isStr(data.storePhoneNumber, 64) &&
+        isStr(data.sqm, 40) &&
+        isStr(data.staff, 40) &&
+        isStr(data.openStore, 64) &&
+        isStr(data.conceptStore, 120) &&
+        isStr(data.channel, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActiveSession(data, workspaceId) {
+      let req = ['ownerId', 'workspaceId', 'clientLabel', 'createdAt', 'updatedAt'];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        isStr(data.clientLabel, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTableChunk(data, workspaceId) {
+      let req = [
+        'ownerId', 'workspaceId', 'tableKey', 'chunkIndex',
+        'rowCount', 'encoding', 'payload', 'createdAt', 'updatedAt'
+      ];
+      let k = data.keys();
+      return k.hasAll(req) &&
+        k.hasOnly(req) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.tableKey in [
+          'itrRecords', 'itrGpsRecords', 'itrReportRecords', 'itrReportGpsRecords',
+          'soReportRecords', 'soGpsReportRecords',
+          'soWholesaleYunaRecords', 'soWholesaleGpsRecords',
+          'intercompanyReportRecords', 'itrListRecords', 'stores', 'appCustomization'
+        ] &&
+        data.chunkIndex is int &&
+        data.chunkIndex >= 0 &&
+        data.chunkIndex <= 500 &&
+        data.rowCount is int &&
+        data.rowCount >= 0 &&
+        data.rowCount <= 5000 &&
+        data.encoding == 'tuple-v1' &&
+        isStr(data.payload, 450000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection 1: /users/{userId} (PII Strictly Isolated)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isVerified() &&
+        isValidId(userId) &&
+        (request.auth.uid == userId || isBootstrapAdmin());
+
+      allow list: if isVerified() &&
+        (resource.data.uid == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        request.auth.uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().role == 'user' ||
+          (incoming().role == 'admin' && isBootstrapAdmin())
+        );
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+          ) ||
+          (
+            isBootstrapAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(userId) &&
+        isBootstrapAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection 2: /workspaces/{workspaceId} (Shared Workspace Master Gate)
+    // -------------------------------------------------------------------------
+    match /workspaces/{workspaceId} {
+      // Single-doc get by exact code (contains zero PII; enables joining by code/link)
+      allow get: if isVerified() && isValidId(workspaceId);
+
+      // List strictly scoped to caller-owned workspaces (prevents code scraping)
+      allow list: if isVerified() &&
+        (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'joinMode', 'initialized', 'updatedAt'])
+          ) ||
+          isBootstrapAdmin()
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(workspaceId) &&
+        (existing().ownerId == request.auth.uid || isBootstrapAdmin());
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.0: /workspaces/{workspaceId}/members/{memberId}
+      // -----------------------------------------------------------------------
+      match /members/{memberId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          (
+            request.auth.uid == memberId ||
+            canAccessWorkspace(workspaceId) ||
+            isBootstrapAdmin()
+          );
+
+        allow list: if isVerified() &&
+          resource.data.workspaceId == workspaceId;
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidWorkspaceMember(incoming(), workspaceId, memberId) &&
+          request.auth.uid == memberId &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            (incoming().role == 'owner' && isWorkspaceOwner(workspaceId)) ||
+            (incoming().role == 'member' && isOpenWorkspace(workspaceId)) ||
+            isBootstrapAdmin()
+          );
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidWorkspaceMember(incoming(), workspaceId, memberId) &&
+          incoming().uid == existing().uid &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              request.auth.uid == memberId &&
+              incoming().role == existing().role &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+            ) ||
+            (
+              isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          (
+            request.auth.uid == memberId ||
+            isWorkspaceOwner(workspaceId) ||
+            isBootstrapAdmin()
+          );
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.1: /workspaces/{workspaceId}/itr_records/{recordId}
+      // -----------------------------------------------------------------------
+      match /itr_records/{recordId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidItrRecord(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidItrRecord(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rowNo', 'prepare', 'filter', 'storeName',
+                'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+                'brand',
+                'departureTime', 'kmReadingDeparture', 'placeOfDeparture', 'arivelTime',
+                'kmReadingArrival', 'placeOfArrival', 'storeEmpOrPax', 'signature',
+                'drDate', 'dnNumber', 'deliveryBrand', 'hsf', 'numOfItems', 'numOfPcs',
+                'amount', 'deliverySpacer', 'awb', 'dateDelivery', 'driver', 'policeNum',
+                'dateReceived', 'received',
+                'itrNumber', 'itrDate', 'reason', 'fromWarehouse', 'toWarehouse', 'itrQty',
+                'toNumber', 'iReapToDocNumber', 'toStatusCancel', 'tOutDate', 'tOutQty',
+                'tInNumber', 'iReapTInDocNumber', 'tInStatusCancel', 'tInDate', 'tInQty',
+                'status', 'remarks', 'toRemarks', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.2: /workspaces/{workspaceId}/itr_report_records/{recordId}
+      // -----------------------------------------------------------------------
+      match /itr_report_records/{recordId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidItrReportRecord(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidItrReportRecord(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rowNo', 'brand', 'itrNumber', 'itrStatus', 'itrDate',
+                'fromWh', 'toWh', 'reason', 'itrQty', 'toNumber', 'iReapToDocNumber', 'toStatusCancel',
+                'toDate', 'toQty', 'tInNumber', 'iReapTInDocNumber', 'tInStatusCancel', 'tInDate',
+                'tInQty', 'itrRemarks', 'toRemarks', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.3: /workspaces/{workspaceId}/so_report_records/{recordId}
+      // -----------------------------------------------------------------------
+      match /so_report_records/{recordId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidPoReportRecord(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidPoReportRecord(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rowNo', 'prepare', 'filter', 'storeName', 'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+                'brand',
+                'departureTime', 'kmReadingDeparture', 'placeOfDeparture', 'arivelTime',
+                'kmReadingArrival', 'placeOfArrival', 'storeEmpOrPax', 'signature',
+                'drDate', 'dnNumber', 'deliveryBrand', 'hsf', 'numOfItems', 'numOfPcs',
+                'amount', 'deliverySpacer', 'awb', 'dateDelivery', 'driver', 'policeNum',
+                'dateReceived', 'received',
+                'storeCode', 'poGps', 'poStatus', 'poStatusCancel', 'poDate', 'poQty', 'poRemarks',
+                'soYuna', 'soStatus', 'soStatusCancel', 'soDate', 'soQty', 'soRemarks',
+                'doYuna', 'doStatus', 'doStatusCancel', 'doDate', 'doQty', 'doRemarks',
+                'grpoGps', 'grpoStatus', 'grpoStatusCancel', 'grpoDate', 'grpoQty', 'grpoRemarks',
+                'toNumber', 'toDate', 'toQty', 'tiNumber', 'iReapTiDocNumber', 'tiDate', 'tiQty',
+                'toReturNumber', 'iReapToReturDocNumber', 'toReturDate', 'toReturQty', 'reason',
+                'tiReturNumber', 'tiReturDate', 'tiReturQty', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.4: /workspaces/{workspaceId}/intercompany_report_records/{recordId}
+      // -----------------------------------------------------------------------
+      match /intercompany_report_records/{recordId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidPoReportRecord(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidPoReportRecord(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rowNo', 'prepare', 'filter', 'storeName', 'dateCopy', 'datePicking', 'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime',
+                'brand',
+                'departureTime', 'kmReadingDeparture', 'placeOfDeparture', 'arivelTime',
+                'kmReadingArrival', 'placeOfArrival', 'storeEmpOrPax', 'signature',
+                'drDate', 'dnNumber', 'deliveryBrand', 'hsf', 'numOfItems', 'numOfPcs',
+                'amount', 'deliverySpacer', 'awb', 'dateDelivery', 'driver', 'policeNum',
+                'dateReceived', 'received',
+                'storeCode', 'poGps', 'poStatus', 'poStatusCancel', 'poDate', 'poQty', 'poRemarks',
+                'soYuna', 'soStatus', 'soStatusCancel', 'soDate', 'soQty', 'soRemarks',
+                'doYuna', 'doStatus', 'doStatusCancel', 'doDate', 'doQty', 'doRemarks',
+                'grpoGps', 'grpoStatus', 'grpoStatusCancel', 'grpoDate', 'grpoQty', 'grpoRemarks',
+                'toNumber', 'toDate', 'toQty', 'tiNumber', 'iReapTiDocNumber', 'tiDate', 'tiQty',
+                'toReturNumber', 'iReapToReturDocNumber', 'toReturDate', 'toReturQty', 'reason',
+                'tiReturNumber', 'tiReturDate', 'tiReturQty', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.5: /workspaces/{workspaceId}/itr_list_records/{recordId}
+      // -----------------------------------------------------------------------
+      match /itr_list_records/{recordId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidItrListRecord(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          isValidItrListRecord(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rowNo', 'dateCopy', 'documentNumber',
+                'postingDate', 'dateOfUpdate', 'dueDate', 'generationTime', 'filter',
+                'toWarehouseCode', 'storeName', 'customerVendorCode', 'totalQuantity',
+                'remarks', 'documentStatus', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.6: /workspaces/{workspaceId}/stores/{storeId}
+      // -----------------------------------------------------------------------
+      match /stores/{storeId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(storeId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(storeId) &&
+          isValidStoreItem(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(storeId) &&
+          isValidStoreItem(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'warehouseCode', 'warehouseName', 'street', 'city',
+                'state', 'location', 'buildingFloorRoom', 'inactive', 'warehouseType',
+                'businessPartnerCode', 'storePhoneNumber', 'sqm', 'staff', 'openStore',
+                'conceptStore', 'channel', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(storeId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.7: /workspaces/{workspaceId}/sessions/{sessionId}
+      // -----------------------------------------------------------------------
+      match /sessions/{sessionId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(sessionId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(sessionId) &&
+          isValidActiveSession(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(sessionId) &&
+          isValidActiveSession(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              existing().ownerId == request.auth.uid &&
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['clientLabel', 'updatedAt'])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(sessionId) &&
+          (existing().ownerId == request.auth.uid || isWorkspaceOwner(workspaceId) || isBootstrapAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection 2.8: /workspaces/{workspaceId}/table_chunks/{chunkId}
+      // -----------------------------------------------------------------------
+      match /table_chunks/{chunkId} {
+        allow get: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(chunkId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow list: if isVerified() &&
+          (resource.data.workspaceId == workspaceId || resource.data.ownerId == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(chunkId) &&
+          isValidTableChunk(incoming(), workspaceId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(chunkId) &&
+          isValidTableChunk(incoming(), workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().tableKey == existing().tableKey &&
+          incoming().chunkIndex == existing().chunkIndex &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              canAccessWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rowCount', 'encoding', 'payload', 'updatedAt'
+              ])
+            ) ||
+            isBootstrapAdmin()
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(chunkId) &&
+          (canAccessWorkspace(workspaceId) || isBootstrapAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ITR - TOut - TIn Report",
+  "description": "Aplikasi pelacakan dokumen ITR, Transfer Out (TOut), Transfer In (TIn), Sales Order, Intercompany Report, dan Master Store Name dengan sinkronisasi real-time dan grid bergaya spreadsheet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
