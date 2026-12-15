@@ -8,6 +8,7 @@ import {
   executeSheetImportToTarget,
   matchSheetNameToTemplate,
   parseExcelWorkbookSheets,
+  parseExcelWorkbookSheetsAsync,
   type CurrentTemplateRowCounts,
   type MultiSheetImportHandlers,
 } from './multiSheetImport';
@@ -286,3 +287,78 @@ test('buildSampleMultiSheetWorkbookBytes generates sheets that round-trip match 
     assert.equal(parsed.sheets[i].dataRowCount, 0);
   }
 });
+
+test('parseExcelWorkbookSheetsAsync uses fast-xlsx engine, decodes XML entities & blanks accurately, and reads 25,000 rows swiftly', async () => {
+  const catalog = buildImportTargetCatalog();
+  const wb = XLSX.utils.book_new();
+
+  // Sheet 1: 25,000 rows of SO WHOLESALE YUNA with XML special chars & empty middle columns
+  const wsRows: string[][] = [
+    [
+      'Brand',
+      'Customer Code',
+      'Customer Name',
+      'SO Number',
+      'SO Status',
+      'SO Status Cancel',
+      'Ref Number',
+      'SO Date',
+      'SO Qty',
+      'Remarks SO',
+    ],
+  ];
+  for (let i = 0; i < 25000; i += 1) {
+    wsRows.push([
+      'HYDRO FLASK',
+      'CW00001',
+      i === 0 ? 'PT A & B <JAYA> "UTAMA"' : 'PT GRANDIA PRIMATAMA SENTOSA',
+      String(261000000 + i),
+      'Closed',
+      '',
+      '',
+      '14.12.26',
+      '15',
+      'REMARKS ' + i,
+    ]);
+  }
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsRows), 'SO WHOLESALE YUNA');
+
+  // Sheet 2: Store Name
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['Warehouse Code', 'Warehouse Name', 'City'],
+      ['YRG10001', 'YUNA REGULAR & ONLINE', 'JAKARTA'],
+    ]),
+    'Store Name'
+  );
+
+  const bytes = new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer);
+
+  const progressEvents: number[] = [];
+  const t0 = performance.now();
+  const parsed = await parseExcelWorkbookSheetsAsync(bytes, 'fast-test.xlsx', catalog, (p) => {
+    if (p.phase === 'sheet') progressEvents.push(p.sheetIndex);
+  });
+  const elapsed = performance.now() - t0;
+
+  assert.equal(parsed.engine, 'fast-xlsx');
+  assert.equal(parsed.sheets.length, 2);
+  assert.deepEqual(progressEvents, [0, 1]);
+
+  assert.equal(parsed.sheets[0].autoMatch?.targetId, 'so-wholesale-yuna');
+  assert.equal(parsed.sheets[0].dataRowCount, 25000);
+  // Verify XML entities & middle empty cells preserved at exact column indices
+  assert.equal(parsed.sheets[0].rows[1][2], 'PT A & B <JAYA> "UTAMA"');
+  assert.equal(parsed.sheets[0].rows[1][5], '');
+  assert.equal(parsed.sheets[0].rows[1][6], '');
+  assert.equal(parsed.sheets[0].rows[1][7], '14.12.26');
+  assert.equal(parsed.sheets[0].rows[1][8], '15');
+
+  assert.equal(parsed.sheets[1].autoMatch?.targetId, 'store-name');
+  assert.equal(parsed.sheets[1].rows[1][1], 'YUNA REGULAR & ONLINE');
+
+  // Must finish 25,000 rows well under 2 seconds (vs ~3s with SheetJS)
+  assert.ok(elapsed < 2000, `Expected fast-xlsx parse under 2000ms, got ${Math.round(elapsed)}ms`);
+});
+

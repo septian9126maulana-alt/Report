@@ -813,6 +813,12 @@ export function stripReportAllNumberAffix(
   return trimmed;
 }
 
+const YUNA_SIA_REGULLAR_WH = 'YUNA SIA REGULLAR';
+
+function hasOnlRemark(remarks: string | undefined): boolean {
+  return typeof remarks === 'string' && remarks.toUpperCase().includes('ONL');
+}
+
 function mapIntercompanyWithOptionalSo(
   ic: PoReportRecord,
   linkedSo: PoReportRecord | undefined,
@@ -847,7 +853,10 @@ function mapIntercompanyWithOptionalSo(
     linkedOperationalKey: linkedSo ? 'so' : undefined,
     linkedOperationalRecordId: linkedSo?.id,
     prepare: linkedSo?.prepare || ic.prepare || '',
-    fromWh: 'YUNA REGULAR',
+    fromWh:
+      linkedSo && hasOnlRemark(linkedSo.soRemarks)
+        ? YUNA_SIA_REGULLAR_WH
+        : 'YUNA REGULAR',
     storeName: resolvedStoreName,
     summaryDocNumber: docNumber,
     summaryDocQty: docQty,
@@ -1089,7 +1098,12 @@ function mapSoWholesaleWithOptionalSo(
     linkedOperationalKey: linkedSo ? opKey : undefined,
     linkedOperationalRecordId: linkedSo?.id,
     prepare: linkedSo?.prepare || '',
-    fromWh: sourceKey === 'so-wholesale-gps' ? 'GPS WHOLESALE' : 'YUNA WHOLESALE',
+    fromWh:
+      sourceKey === 'so-wholesale-gps'
+        ? 'GPS WHOLESALE'
+        : linkedSo && hasOnlRemark(linkedSo.soRemarks)
+          ? YUNA_SIA_REGULLAR_WH
+          : 'YUNA WHOLESALE',
     storeName: ws.customerName || linkedSo?.storeName || '',
     summaryDocNumber: docNumber,
     summaryDocQty: docQty,
@@ -1270,6 +1284,10 @@ function mapStandalonePoOp(
   return {
     ...base,
     prepare: rec.prepare ?? '',
+    fromWh:
+      sourceKey === 'so' && hasOnlRemark(rec.soRemarks)
+        ? YUNA_SIA_REGULLAR_WH
+        : '',
     storeName: resolvedStoreName,
     summaryDocNumber: docNumber,
     summaryDocQty: docQty,

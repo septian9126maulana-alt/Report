@@ -273,7 +273,7 @@ function schedulePersistState() {
   persistTimer = setTimeout(() => {
     persistTimer = null;
     void writeStateAsync();
-  }, 250);
+  }, 1500);
   persistTimer.unref();
 }
 

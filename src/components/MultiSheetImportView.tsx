@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -19,18 +19,24 @@ import {
 } from 'lucide-react';
 import type { ActiveTab } from '../types/transfer';
 import type { CustomNavItemOverride, CustomTableDef } from '../types/customization';
+import type { FastXlsxProgress } from '../utils/fastXlsxReader';
 import {
   buildImportTargetCatalog,
   buildSampleMultiSheetWorkbookBytes,
-  executeSheetImportToTarget,
-  parseExcelWorkbookSheets,
+  dispatchMappedRowsToTarget,
+  mapSheetRowsForTarget,
+  parseExcelWorkbookSheetsAsync,
   type CurrentTemplateRowCounts,
   type ImportTargetId,
   type ImportTargetOption,
   type MultiSheetImportHandlers,
-  type ParsedExcelSheet,
+  type ParsedExcelSheetSummary,
   type SheetMatchConfidence,
 } from '../utils/multiSheetImport';
+import type {
+  MultiSheetWorkerRequest,
+  MultiSheetWorkerResponse,
+} from '../workers/multiSheetImport.worker';
 
 export interface MultiSheetImportViewProps {
   handlers: MultiSheetImportHandlers;
@@ -50,7 +56,7 @@ type SheetImportState =
   | { status: 'error'; message: string };
 
 interface SheetRowPlan {
-  sheet: ParsedExcelSheet;
+  sheet: ParsedExcelSheetSummary;
   selected: boolean;
   targetId: ImportTargetId | '';
   isManualTarget: boolean;
@@ -61,6 +67,21 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${Math.max(1, Math.round(ms))} ms`;
+  return `${(ms / 1000).toFixed(1).replace('.', ',')} dtk`;
+}
+
+function yieldPaintFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => resolve());
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
 }
 
 function confidenceLabel(
@@ -74,6 +95,12 @@ function confidenceLabel(
   return { text: 'Belum Cocok', toneClass: 'text-neutral-400' };
 }
 
+interface PendingWorkerRequest {
+  resolve: (resp: MultiSheetWorkerResponse) => void;
+  reject: (err: Error) => void;
+  onProgress?: (progress: FastXlsxProgress) => void;
+}
+
 export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
   handlers,
   currentCounts,
@@ -84,6 +111,59 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
   onNotify,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const workerReqIdRef = useRef<number>(0);
+  const pendingReqRef = useRef<Map<number, PendingWorkerRequest>>(new Map());
+  /** Fallback off-state raw sheet store only used when Web Worker is unavailable. */
+  const fallbackSheetRowsRef = useRef<string[][][]>([]);
+
+  const getWorker = useCallback((): Worker | null => {
+    if (typeof Worker === 'undefined') return null;
+    if (workerRef.current) return workerRef.current;
+    try {
+      const worker = new Worker(
+        new URL('../workers/multiSheetImport.worker.ts', import.meta.url),
+        { type: 'module' }
+      );
+      worker.onmessage = (event: MessageEvent<MultiSheetWorkerResponse>) => {
+        const msg = event.data;
+        const pending = pendingReqRef.current.get(msg.requestId);
+        if (!pending) return;
+        if (msg.type === 'progress') {
+          pending.onProgress?.(msg.progress);
+          return;
+        }
+        pendingReqRef.current.delete(msg.requestId);
+        if (msg.type === 'error') {
+          pending.reject(new Error(msg.message));
+        } else {
+          pending.resolve(msg);
+        }
+      };
+      worker.onerror = (err) => {
+        const error = new Error(err.message || 'Worker pembaca Excel mengalami gangguan.');
+        for (const pending of pendingReqRef.current.values()) {
+          pending.reject(error);
+        }
+        pendingReqRef.current.clear();
+        workerRef.current?.terminate();
+        workerRef.current = null;
+      };
+      workerRef.current = worker;
+      return worker;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      pendingReqRef.current.clear();
+      fallbackSheetRowsRef.current = [];
+    };
+  }, []);
 
   const catalog = useMemo(
     () => buildImportTargetCatalog(customTables, navOverrides),
@@ -109,9 +189,14 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
   const [autoPasteOnUpload, setAutoPasteOnUpload] = useState<boolean>(true);
   const [dragActive, setDragActive] = useState(false);
   const [parsing, setParsing] = useState(false);
+  const [parseProgress, setParseProgress] = useState<FastXlsxProgress | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
 
-  const [fileMeta, setFileMeta] = useState<{ name: string; size: number } | null>(null);
+  const [fileMeta, setFileMeta] = useState<{
+    name: string;
+    size: number;
+    parseElapsedMs: number;
+  } | null>(null);
   const [plans, setPlans] = useState<SheetRowPlan[]>([]);
   const [expandedSheetIndex, setExpandedSheetIndex] = useState<number | null>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -123,8 +208,39 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
     totalRows: number;
     failedSheets: number;
     skippedSheets: number;
+    elapsedMs: number;
   } | null>(null);
   const [showDirectory, setShowDirectory] = useState(false);
+
+  const mapSheetAsync = useCallback(
+    async (
+      sheetIndex: number,
+      targetId: ImportTargetId,
+      startRowNo: number
+    ): Promise<unknown[]> => {
+      const worker = workerRef.current;
+      if (worker) {
+        const requestId = ++workerReqIdRef.current;
+        const resp = await new Promise<MultiSheetWorkerResponse>((resolve, reject) => {
+          pendingReqRef.current.set(requestId, { resolve, reject });
+          const req: MultiSheetWorkerRequest = {
+            type: 'map',
+            requestId,
+            sheetIndex,
+            targetId,
+            startRowNo,
+            customTables,
+          };
+          worker.postMessage(req);
+        });
+        if (resp.type === 'mapped') return resp.records;
+        return [];
+      }
+      const rows = fallbackSheetRowsRef.current[sheetIndex] ?? [];
+      return mapSheetRowsForTarget(targetId, rows, startRowNo, customTables);
+    },
+    [customTables]
+  );
 
   const runBatchImport = useCallback(
     async (sourcePlans: SheetRowPlan[], activeMode: 'append' | 'replace') => {
@@ -146,49 +262,76 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
         return a.idx - b.idx;
       });
 
+      const tStart = performance.now();
       setIsImporting(true);
       setImportProgress({ done: 0, total: executable.length });
       setLastBatchSummary(null);
 
-      // Track running row counts & already-replaced targets in case two sheets target the same template
+      // Pre-compute effective mode & startRowNo for every step so Worker can pipeline next sheet
       const runningCounts: CurrentTemplateRowCounts = { ...currentCounts };
       const replacedTargets = new Set<ImportTargetId>();
+
+      const stepConfigs = executable.map(({ plan, idx }) => {
+        const targetId = plan.targetId as ImportTargetId;
+        const effectiveMode: 'append' | 'replace' =
+          activeMode === 'replace' && !replacedTargets.has(targetId) ? 'replace' : 'append';
+        const startRowNo =
+          effectiveMode === 'replace' || targetId.startsWith('custom:')
+            ? 1
+            : (runningCounts[targetId as keyof CurrentTemplateRowCounts] ?? 0) + 1;
+
+        if (effectiveMode === 'replace') {
+          replacedTargets.add(targetId);
+          if (!targetId.startsWith('custom:')) {
+            runningCounts[targetId as keyof CurrentTemplateRowCounts] = plan.sheet.dataRowCount;
+          }
+        } else if (!targetId.startsWith('custom:')) {
+          runningCounts[targetId as keyof CurrentTemplateRowCounts] += plan.sheet.dataRowCount;
+        }
+
+        return { plan, idx, targetId, effectiveMode, startRowNo };
+      });
 
       let succeededSheets = 0;
       let totalRows = 0;
       let failedSheets = 0;
       const skippedSheets = sourcePlans.length - executable.length;
 
-      for (let step = 0; step < executable.length; step += 1) {
-        const { plan, idx } = executable[step];
-        const targetId = plan.targetId as ImportTargetId;
+      // Kick off Worker mapping of sheet 0 immediately
+      let currentMappedPromise: Promise<unknown[]> | null = mapSheetAsync(
+        stepConfigs[0].plan.sheet.sheetIndex,
+        stepConfigs[0].targetId,
+        stepConfigs[0].startRowNo
+      );
+
+      for (let step = 0; step < stepConfigs.length; step += 1) {
+        const { idx, targetId, effectiveMode } = stepConfigs[step];
 
         setPlans((prev) =>
           prev.map((p, i) => (i === idx ? { ...p, state: { status: 'importing' } } : p))
         );
 
-        // If 2 sheets target the same template in Replace mode, 1st replaces and 2nd appends
-        const effectiveMode: 'append' | 'replace' =
-          activeMode === 'replace' && !replacedTargets.has(targetId) ? 'replace' : 'append';
+        // Allow the browser to paint the active sheet status smoothly before heavy commit
+        await yieldPaintFrame();
+
+        // Pipeline: start mapping the NEXT sheet in the Worker while we commit/save the current sheet!
+        const nextConfig = stepConfigs[step + 1];
+        const nextMappedPromise: Promise<unknown[]> | null = nextConfig
+          ? mapSheetAsync(
+              nextConfig.plan.sheet.sheetIndex,
+              nextConfig.targetId,
+              nextConfig.startRowNo
+            )
+          : null;
 
         try {
-          const importedCount = await executeSheetImportToTarget(
+          const mappedRecords = currentMappedPromise ? await currentMappedPromise : [];
+          const importedCount = await dispatchMappedRowsToTarget(
             targetId,
-            plan.sheet.rows,
+            mappedRecords,
             effectiveMode,
-            handlers,
-            runningCounts,
-            customTables
+            handlers
           );
-
-          if (effectiveMode === 'replace') {
-            replacedTargets.add(targetId);
-            if (!targetId.startsWith('custom:')) {
-              runningCounts[targetId as keyof CurrentTemplateRowCounts] = importedCount;
-            }
-          } else if (!targetId.startsWith('custom:')) {
-            runningCounts[targetId as keyof CurrentTemplateRowCounts] += importedCount;
-          }
 
           succeededSheets += 1;
           totalRows += importedCount;
@@ -216,15 +359,23 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
           );
         }
 
-        setImportProgress({ done: step + 1, total: executable.length });
+        currentMappedPromise = nextMappedPromise;
+        setImportProgress({ done: step + 1, total: stepConfigs.length });
       }
 
+      const elapsedMs = Math.round(performance.now() - tStart);
       setIsImporting(false);
-      setLastBatchSummary({ succeededSheets, totalRows, failedSheets, skippedSheets });
+      setLastBatchSummary({
+        succeededSheets,
+        totalRows,
+        failedSheets,
+        skippedSheets,
+        elapsedMs,
+      });
 
       if (succeededSheets > 0 && failedSheets === 0) {
         onNotify(
-          `Berhasil import ${totalRows.toLocaleString('id-ID')} baris dari ${succeededSheets} sheet ke masing-masing template.`
+          `Berhasil import ${totalRows.toLocaleString('id-ID')} baris dari ${succeededSheets} sheet (${formatDurationMs(elapsedMs)}).`
         );
       } else if (succeededSheets > 0) {
         onNotify(
@@ -234,29 +385,66 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
         onNotify('Import gagal pada sheet yang dipilih. Periksa pesan error di tabel.');
       }
     },
-    [catalogById, currentCounts, customTables, handlers, onNotify]
+    [catalogById, currentCounts, handlers, mapSheetAsync, onNotify]
   );
 
   const handleFile = useCallback(
     async (file: File) => {
       setParsing(true);
+      setParseProgress({ phase: 'unzip', sheetIndex: 0, totalSheets: 0, sheetName: '' });
       setParseError(null);
       setLastBatchSummary(null);
       setExpandedSheetIndex(null);
 
       try {
         const buffer = await file.arrayBuffer();
-        const parsed = parseExcelWorkbookSheets(buffer, file.name, catalog);
+        const fileSize = buffer.byteLength;
+        let summaries: ParsedExcelSheetSummary[] = [];
+        let parseElapsedMs = 0;
 
-        if (parsed.sheets.length === 0) {
+        const worker = getWorker();
+        if (worker) {
+          fallbackSheetRowsRef.current = [];
+          const requestId = ++workerReqIdRef.current;
+          const resp = await new Promise<MultiSheetWorkerResponse>((resolve, reject) => {
+            pendingReqRef.current.set(requestId, {
+              resolve,
+              reject,
+              onProgress: (prog) => setParseProgress(prog),
+            });
+            const req: MultiSheetWorkerRequest = {
+              type: 'parse',
+              requestId,
+              buffer,
+              fileName: file.name,
+              catalog,
+            };
+            // Transfer ArrayBuffer zero-copy to the background Worker thread!
+            worker.postMessage(req, [buffer]);
+          });
+          if (resp.type === 'parsed') {
+            summaries = resp.sheets;
+            parseElapsedMs = resp.elapsedMs;
+          }
+        } else {
+          const parsed = await parseExcelWorkbookSheetsAsync(buffer, file.name, catalog, (prog) =>
+            setParseProgress(prog)
+          );
+          fallbackSheetRowsRef.current = parsed.sheets.map((s) => s.rows);
+          summaries = parsed.sheets.map(({ rows: _omit, ...summary }) => summary);
+          parseElapsedMs = parsed.elapsedMs ?? 0;
+        }
+
+        if (summaries.length === 0) {
           setParseError('File Excel tidak memiliki sheet yang dapat dibaca.');
           setFileMeta(null);
           setPlans([]);
           setParsing(false);
+          setParseProgress(null);
           return;
         }
 
-        const nextPlans: SheetRowPlan[] = parsed.sheets.map((sheet) => {
+        const nextPlans: SheetRowPlan[] = summaries.map((sheet) => {
           const matchedId = sheet.autoMatch?.targetId ?? '';
           const canSelect = matchedId !== '' && sheet.dataRowCount > 0;
           return {
@@ -271,9 +459,10 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
           };
         });
 
-        setFileMeta({ name: parsed.fileName, size: parsed.fileSize });
+        setFileMeta({ name: file.name, size: fileSize, parseElapsedMs });
         setPlans(nextPlans);
         setParsing(false);
+        setParseProgress(null);
 
         const matchedReadyCount = nextPlans.filter(
           (p) => p.selected && p.targetId !== '' && p.sheet.dataRowCount > 0
@@ -283,11 +472,11 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
           await runBatchImport(nextPlans, mode);
         } else if (matchedReadyCount === 0) {
           onNotify(
-            `File "${file.name}" terbaca (${parsed.sheets.length} sheet), namun belum ada nama sheet yang cocok otomatis. Pilih target template secara manual.`
+            `File "${file.name}" terbaca (${summaries.length} sheet dalam ${formatDurationMs(parseElapsedMs)}), namun belum ada nama sheet yang cocok otomatis.`
           );
         } else {
           onNotify(
-            `File "${file.name}" terbaca: ${matchedReadyCount} dari ${parsed.sheets.length} sheet cocok otomatis. Klik "Import & Paste Sekarang" untuk memproses.`
+            `File "${file.name}" terbaca dalam ${formatDurationMs(parseElapsedMs)}: ${matchedReadyCount} dari ${summaries.length} sheet cocok otomatis.`
           );
         }
       } catch (err) {
@@ -297,9 +486,10 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
             : 'Gagal membaca file Excel. Pastikan format .xlsx atau .xls valid.';
         setParseError(message);
         setParsing(false);
+        setParseProgress(null);
       }
     },
-    [autoPasteOnUpload, catalog, mode, onNotify, runBatchImport]
+    [autoPasteOnUpload, catalog, getWorker, mode, onNotify, runBatchImport]
   );
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -334,18 +524,19 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      onNotify(
-        `Template Excel Multi-Sheet (${catalog.length} sheet) berhasil didownload.`
-      );
+      onNotify(`Template Excel Multi-Sheet (${catalog.length} sheet) berhasil didownload.`);
     } catch {
       onNotify('Gagal membuat file template Excel.');
     }
   }, [catalog, onNotify]);
 
   const handleReset = () => {
+    workerRef.current?.postMessage({ type: 'clear' } satisfies MultiSheetWorkerRequest);
+    fallbackSheetRowsRef.current = [];
     setFileMeta(null);
     setPlans([]);
     setParseError(null);
+    setParseProgress(null);
     setExpandedSheetIndex(null);
     setLastBatchSummary(null);
     setImportProgress(null);
@@ -565,7 +756,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
               className="hidden"
             />
 
-            <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div
                 className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
                   dragActive
@@ -576,7 +767,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
                 }`}
               >
                 {parsing ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
                 ) : fileMeta ? (
                   <FileSpreadsheet className="w-5 h-5" />
                 ) : (
@@ -584,15 +775,36 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
                 )}
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 {parsing ? (
                   <>
                     <p className="text-[13.5px] font-semibold text-neutral-900">
-                      Membaca semua sheet dari file Excel...
+                      {parseProgress && parseProgress.totalSheets > 0
+                        ? `Membaca sheet ${parseProgress.sheetIndex + 1}/${parseProgress.totalSheets}: ${parseProgress.sheetName}`
+                        : 'Membuka & mengekstrak file Excel dengan pembaca cepat...'}
                     </p>
-                    <p className="text-[12px] text-neutral-500 mt-0.5">
-                      Mencocokkan nama sheet dengan {catalog.length} template aktif di aplikasi.
-                    </p>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <div className="w-full max-w-xs h-1.5 bg-neutral-200/80 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-blue-600 transition-all duration-150"
+                          style={{
+                            width:
+                              parseProgress && parseProgress.totalSheets > 0
+                                ? `${Math.max(
+                                    8,
+                                    Math.round(
+                                      ((parseProgress.sheetIndex + 1) / parseProgress.totalSheets) *
+                                        100
+                                    )
+                                  )}%`
+                                : '18%',
+                          }}
+                        />
+                      </div>
+                      <span className="text-[11.5px] text-neutral-500 font-mono tabular-nums shrink-0">
+                        Diproses di background
+                      </span>
+                    </div>
                   </>
                 ) : fileMeta ? (
                   <>
@@ -600,8 +812,9 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
                       {fileMeta.name}
                     </p>
                     <p className="text-[12px] text-neutral-500 mt-0.5 font-mono tabular-nums">
-                      {formatFileSize(fileMeta.size)} · {plans.length} sheet terdeteksi · Klik atau
-                      seret file baru untuk mengganti
+                      {formatFileSize(fileMeta.size)} · {plans.length} sheet terdeteksi · Dibaca{' '}
+                      {formatDurationMs(fileMeta.parseElapsedMs)} · Klik atau seret file baru untuk
+                      mengganti
                     </p>
                   </>
                 ) : (
@@ -669,7 +882,11 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
                   <span className="font-mono tabular-nums">
                     {lastBatchSummary.totalRows.toLocaleString('id-ID')}
                   </span>{' '}
-                  baris total).
+                  baris total dalam{' '}
+                  <span className="font-mono tabular-nums">
+                    {formatDurationMs(lastBatchSummary.elapsedMs)}
+                  </span>
+                  ).
                 </span>
                 {lastBatchSummary.skippedSheets > 0 && (
                   <span className="text-neutral-600 ml-1.5">
@@ -916,7 +1133,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
 
                           <td className="py-2.5 pl-3 pr-4 align-middle text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-2">
-                              {plan.sheet.rows.length > 0 && (
+                              {plan.sheet.previewRows.length > 0 && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -949,13 +1166,16 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
                             <td colSpan={7} className="px-4 py-3 border-t border-neutral-200/70">
                               <div className="flex items-center justify-between gap-2 mb-2">
                                 <span className="text-[11.5px] font-semibold text-neutral-700">
-                                  Cuplikan isi sheet "{plan.sheet.sheetName}" (menampilkan{' '}
-                                  {plan.sheet.previewRows.length} dari{' '}
+                                  Cuplikan isi sheet &ldquo;{plan.sheet.sheetName}&rdquo;
+                                  (menampilkan {plan.sheet.previewRows.length} dari{' '}
                                   {plan.sheet.dataRowCount.toLocaleString('id-ID')} baris)
                                 </span>
                                 {targetMeta && (
                                   <span className="text-[11.5px] text-neutral-500">
-                                    Target: <strong className="text-neutral-800">{targetMeta.displayLabel}</strong>
+                                    Target:{' '}
+                                    <strong className="text-neutral-800">
+                                      {targetMeta.displayLabel}
+                                    </strong>
                                   </span>
                                 )}
                               </div>
