@@ -74,7 +74,7 @@ export const DEFAULT_KPI_LABELS: Record<KpiFilter, string> = {
 
 export function createDefaultAppCustomization(): AppCustomization {
   return {
-    brandTitle: 'PT. YUNA ASIA',
+    brandTitle: 'PT. GPS',
     brandSubtitle: 'ITR · TOut · TIn',
     groups: DEFAULT_NAV_GROUPS_CONFIG.map((g) => ({ ...g })),
     navOverrides: {},

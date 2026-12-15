@@ -177,10 +177,10 @@ export function convertDatasetToWordDocument(
     subtitle: `Sumber Data: ${dataset.name}`,
     docNumber: generateDocumentNumber(options?.isReport ? 'LAP' : 'DOK'),
     dateText: formatIndonesianDate(),
-    companyName: 'PT. YUNA ASIA',
+    companyName: 'PT. GPS',
     companyAddress: 'Divisi Operasional Warehouse & Supply Chain · Jakarta, Indonesia',
     senderName: 'Tim Operasional Warehouse',
-    senderRole: 'Warehouse & Inventory Control · PT. YUNA ASIA',
+    senderRole: 'Warehouse & Inventory Control · PT. GPS',
     summaryHighlights: highlights,
     sections,
     table: {
@@ -212,7 +212,7 @@ export function generateOfficialLetter(options: {
       paragraphs: [
         'Dengan hormat,',
         options.bodyNotes?.trim() ||
-          `Sehubungan dengan kegiatan operasional distribusi dan rekonsiliasi dokumen transfer stok (ITR / TOut / TIn / SO) di lingkungan PT. YUNA ASIA, bersama ini kami sampaikan informasi resmi terkait ${subject.toLowerCase()}.`,
+          `Sehubungan dengan kegiatan operasional distribusi dan rekonsiliasi dokumen transfer stok (ITR / TOut / TIn / SO) di lingkungan PT. GPS, bersama ini kami sampaikan informasi resmi terkait ${subject.toLowerCase()}.`,
       ],
     },
   ];
@@ -255,12 +255,12 @@ export function generateOfficialLetter(options: {
     title: options.title?.trim() || 'SURAT RESMI OPERASIONAL',
     docNumber: generateDocumentNumber('SRT'),
     dateText: `Jakarta, ${formatIndonesianDate()}`,
-    companyName: 'PT. YUNA ASIA',
+    companyName: 'PT. GPS',
     companyAddress: 'Warehouse & Distribution Operations · Jakarta, Indonesia',
     recipient,
     subject,
     senderName: options.senderName?.trim() || 'Manajemen Operasional Warehouse',
-    senderRole: 'PT. YUNA ASIA',
+    senderRole: 'PT. GPS',
     summaryHighlights: attached ? computeDatasetHighlights(attached) : undefined,
     sections,
     table:
@@ -317,7 +317,7 @@ export function fillWordTemplateDocument(
     title: `Dokumen Terisi — ${templateName.replace(/\.docx$/i, '')}`,
     docNumber: generateDocumentNumber('DOC'),
     dateText: formatIndonesianDate(),
-    companyName: 'PT. YUNA ASIA',
+    companyName: 'PT. GPS',
     companyAddress: 'Warehouse & Distribution Operations · Jakarta, Indonesia',
     sections: [
       {

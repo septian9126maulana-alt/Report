@@ -491,7 +491,7 @@ async function writeDatasetToExcelJsWorksheet(
  */
 export async function buildExcelJsWorkbookBuffer(dataset: AiDataset): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'PT. YUNA ASIA — Asisten AI';
+  wb.creator = 'PT. GPS — Asisten AI';
   wb.created = new Date();
   wb.modified = new Date();
   wb.calcProperties.fullCalcOnLoad = true;
@@ -795,7 +795,7 @@ export function downloadAsPdf(options: {
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
   pdf.setTextColor(17, 24, 39);
-  pdf.text(docModel?.companyName || 'PT. YUNA ASIA', 40, cursorY);
+  pdf.text(docModel?.companyName || 'PT. GPS', 40, cursorY);
   cursorY += 14;
 
   pdf.setFont('helvetica', 'normal');
