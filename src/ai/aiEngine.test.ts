@@ -18,6 +18,7 @@ import {
 import type { AiDataset, AiUploadedFile } from './types';
 import ExcelJS from 'exceljs';
 import {
+  applyManualToOrDoResolution,
   buildReportAllRows,
   countReportAllRows,
   mapReportAllEditToSourcePatch,
@@ -1489,6 +1490,40 @@ test('Native Excel Duplicate Values conditional formatting is active in Report A
     assert.equal(wb.worksheets.length, 1, `${tc.name} workbook should have 1 worksheet`);
   }
 });
+
+test('applyManualToOrDoResolution hides TO/DO-dependent columns until TO Number / DO Number is filled', () => {
+  const baseRows = buildReportAllRows(INITIAL_APP_STATE);
+  const sampleWithTo = baseRows.find((r) => Boolean(r.toNumber) && r.toOrDoQty > 0);
+  assert.ok(sampleWithTo, 'expected a sample row with toNumber and toOrDoQty');
+
+  // 1. When TO Number / DO Number is empty, all TO/DO-dependent columns are cleared while deliveryBrand stays intact
+  const hiddenRows = applyManualToOrDoResolution(baseRows, {});
+  const hiddenSample = hiddenRows.find((r) => r.id === sampleWithTo.id);
+  assert.ok(hiddenSample);
+  assert.equal(hiddenSample.toOrDoNumber, '');
+  assert.equal(hiddenSample.toOrDoQty, 0);
+  assert.equal(hiddenSample.doSectionToOrDoNumber, '');
+  assert.equal(hiddenSample.toNumber, '');
+  assert.equal(hiddenSample.toQty, 0);
+  assert.equal(hiddenSample.tiNumber, '');
+  assert.equal(hiddenSample.tiQty, 0);
+  assert.equal(hiddenSample.deliveryBrand, sampleWithTo.deliveryBrand);
+
+  // 2. When TO Number / DO Number is filled manually, dependent columns auto-fill from the matching number
+  const formattedManual = `TO-${sampleWithTo.toNumber}-Y`;
+  const filledRows = applyManualToOrDoResolution(baseRows, {
+    [sampleWithTo.id]: { toOrDoNumber: formattedManual },
+  });
+  const filledSample = filledRows.find((r) => r.id === sampleWithTo.id);
+  assert.ok(filledSample);
+  assert.equal(filledSample.toOrDoNumber, formattedManual);
+  assert.equal(filledSample.doSectionToOrDoNumber, formattedManual);
+  assert.equal(filledSample.toOrDoQty, sampleWithTo.toOrDoQty);
+  assert.equal(filledSample.toNumber, sampleWithTo.toNumber);
+  assert.equal(filledSample.toQty, sampleWithTo.toQty);
+  assert.equal(filledSample.tiNumber, sampleWithTo.tiNumber);
+});
+
 
 
 

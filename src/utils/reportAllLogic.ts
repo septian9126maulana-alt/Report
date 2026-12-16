@@ -2412,3 +2412,187 @@ export function sortReportAllRows(
   return result;
 }
 
+export interface ManualToOrDoOverride {
+  toOrDoNumber?: string;
+  doSectionToOrDoNumber?: string;
+}
+
+const EMPTY_TODO_DEPENDENT_FIELDS: Partial<ReportAllRecord> = {
+  toOrDoNumber: '',
+  toOrDoQty: 0,
+  doSectionToOrDoNumber: '',
+  grpoGps: '',
+  grpoStatus: '',
+  grpoStatusCancel: '',
+  grpoDate: '',
+  grpoQty: 0,
+  grpoRemarks: '',
+  toNumber: '',
+  iReapToDocNumber: '',
+  toStatusCancel: '',
+  toDate: '',
+  toQty: 0,
+  toRemarks: '',
+  departureTime: '',
+  kmReadingDeparture: '',
+  placeOfDeparture: '',
+  arivelTime: '',
+  kmReadingArrival: '',
+  placeOfArrival: '',
+  storeEmpOrPax: '',
+  signature: '',
+  drDate: '',
+  dnNumber: '',
+  hsf: '',
+  numOfItems: '',
+  numOfPcs: '',
+  amount: '',
+  deliverySpacer: '',
+  awb: '',
+  dateDelivery: '',
+  driver: '',
+  policeNum: '',
+  dateReceived: '',
+  received: '',
+  tiNumber: '',
+  iReapTiDocNumber: '',
+  tInStatusCancel: '',
+  tiDate: '',
+  tiQty: 0,
+  toReturNumber: '',
+  toReturDate: '',
+  toReturQty: 0,
+  tiReturNumber: '',
+  tiReturDate: '',
+  tiReturQty: 0,
+};
+
+function pickToDoDependentFields(src: ReportAllRecord): Partial<ReportAllRecord> {
+  return {
+    toOrDoQty: src.toOrDoQty,
+    grpoGps: src.grpoGps,
+    grpoStatus: src.grpoStatus,
+    grpoStatusCancel: src.grpoStatusCancel,
+    grpoDate: src.grpoDate,
+    grpoQty: src.grpoQty,
+    grpoRemarks: src.grpoRemarks,
+    toNumber: src.toNumber,
+    iReapToDocNumber: src.iReapToDocNumber,
+    toStatusCancel: src.toStatusCancel,
+    toDate: src.toDate,
+    toQty: src.toQty,
+    toRemarks: src.toRemarks,
+    departureTime: src.departureTime,
+    kmReadingDeparture: src.kmReadingDeparture,
+    placeOfDeparture: src.placeOfDeparture,
+    arivelTime: src.arivelTime,
+    kmReadingArrival: src.kmReadingArrival,
+    placeOfArrival: src.placeOfArrival,
+    storeEmpOrPax: src.storeEmpOrPax,
+    signature: src.signature,
+    drDate: src.drDate,
+    dnNumber: src.dnNumber,
+    hsf: src.hsf,
+    numOfItems: src.numOfItems,
+    numOfPcs: src.numOfPcs,
+    amount: src.amount,
+    deliverySpacer: src.deliverySpacer,
+    awb: src.awb,
+    dateDelivery: src.dateDelivery,
+    driver: src.driver,
+    policeNum: src.policeNum,
+    dateReceived: src.dateReceived,
+    received: src.received,
+    tiNumber: src.tiNumber,
+    iReapTiDocNumber: src.iReapTiDocNumber,
+    tInStatusCancel: src.tInStatusCancel,
+    tiDate: src.tiDate,
+    tiQty: src.tiQty,
+    toReturNumber: src.toReturNumber,
+    toReturDate: src.toReturDate,
+    toReturQty: src.toReturQty,
+    tiReturNumber: src.tiReturNumber,
+    tiReturDate: src.tiReturDate,
+    tiReturQty: src.tiReturQty,
+  };
+}
+
+function normalizeManualToDoKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const stripped = trimmed.replace(/^(?:TO|DO)-/i, '').replace(/-(?:G|Y)$/i, '').trim();
+  return (stripped || trimmed).toLowerCase();
+}
+
+/**
+ * Hides TO/DO-dependent columns by default when `TO Number / DO Number` is empty,
+ * and populates them automatically from the matching source row once a user manually
+ * enters or pastes a `TO Number / DO Number` on that row.
+ */
+export function applyManualToOrDoResolution(
+  baseRows: ReportAllRecord[],
+  manualMap: Record<string, ManualToOrDoOverride>
+): ReportAllRecord[] {
+  const byExact = new Map<string, ReportAllRecord>();
+  const byNorm = new Map<string, ReportAllRecord>();
+
+  for (let i = 0; i < baseRows.length; i += 1) {
+    const r = baseRows[i];
+    if (r.isRemainderRow) continue;
+    const candidates = [r.toNumber, r.doNumber];
+    for (let c = 0; c < candidates.length; c += 1) {
+      const raw = (candidates[c] || '').trim();
+      if (!raw) continue;
+      const lower = raw.toLowerCase();
+      if (!byExact.has(lower)) byExact.set(lower, r);
+      const norm = normalizeManualToDoKey(raw);
+      if (norm && !byNorm.has(norm)) byNorm.set(norm, r);
+    }
+  }
+
+  return baseRows.map((row) => {
+    const override = manualMap[row.id];
+    const manualVal = (
+      override?.toOrDoNumber ??
+      override?.doSectionToOrDoNumber ??
+      ''
+    ).trim();
+
+    if (!manualVal) {
+      return {
+        ...row,
+        ...EMPTY_TODO_DEPENDENT_FIELDS,
+      };
+    }
+
+    const lower = manualVal.toLowerCase();
+    const norm = normalizeManualToDoKey(manualVal);
+    const selfMatches =
+      (row.toNumber &&
+        (row.toNumber.trim().toLowerCase() === lower ||
+          normalizeManualToDoKey(row.toNumber) === norm)) ||
+      (row.doNumber &&
+        (row.doNumber.trim().toLowerCase() === lower ||
+          normalizeManualToDoKey(row.doNumber) === norm));
+
+    const matched = selfMatches ? row : byExact.get(lower) ?? (norm ? byNorm.get(norm) : undefined);
+
+    if (matched) {
+      return {
+        ...row,
+        ...pickToDoDependentFields(matched),
+        toOrDoNumber: manualVal,
+        doSectionToOrDoNumber: manualVal,
+      };
+    }
+
+    return {
+      ...row,
+      ...EMPTY_TODO_DEPENDENT_FIELDS,
+      toOrDoNumber: manualVal,
+      doSectionToOrDoNumber: manualVal,
+    };
+  });
+}
+
+

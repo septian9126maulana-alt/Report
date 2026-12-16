@@ -15,6 +15,7 @@ import {
   ID_NUMERIC_COLLATOR,
 } from '../utils/transferLogic';
 import {
+  applyManualToOrDoResolution,
   buildReportAllRows,
   mapReportAllEditToSourcePatch,
   parseReportAllRowId,
@@ -212,19 +213,10 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     [state, selectedSources]
   );
 
-  const allRows = useMemo(() => {
-    const keys = Object.keys(manualToOrDoMap);
-    if (keys.length === 0) return baseRows;
-    return baseRows.map((row) => {
-      const override = manualToOrDoMap[row.id];
-      if (!override) return row;
-      return {
-        ...row,
-        toOrDoNumber: override.toOrDoNumber ?? row.toOrDoNumber,
-        doSectionToOrDoNumber: override.doSectionToOrDoNumber ?? row.doSectionToOrDoNumber,
-      };
-    });
-  }, [baseRows, manualToOrDoMap]);
+  const allRows = useMemo(
+    () => applyManualToOrDoResolution(baseRows, manualToOrDoMap),
+    [baseRows, manualToOrDoMap]
+  );
 
   const rowById = useMemo(() => {
     const map = new Map<string, ReportAllRecord>();
