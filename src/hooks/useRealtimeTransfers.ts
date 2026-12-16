@@ -578,6 +578,21 @@ export function useRealtimeTransfers() {
     }
   }, []);
 
+  class HttpStatusError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  function isLocalServerUnavailableError(err: unknown): boolean {
+    if (err instanceof HttpStatusError) {
+      return err.status === 404 || err.status === 405 || err.status === 501;
+    }
+    return err instanceof TypeError;
+  }
+
   const postJson = useCallback(
     async <T = { patch?: Partial<AppStatePayload>; state?: AppStatePayload; revision?: number }>(
       url: string,
@@ -603,7 +618,7 @@ export function useRealtimeTransfers() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || `Gagal memproses ${url}`);
+        throw new HttpStatusError(err.error || `Gagal memproses ${url}`, res.status);
       }
       const data = (await res.json()) as T & {
         state?: AppStatePayload;
@@ -1036,24 +1051,31 @@ export function useRealtimeTransfers() {
 
   const resetItrTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): ITRRecord[] => {
+        if (action !== 'restore') return [];
+        const current = stateRef.current;
+        let restored = applyDeliveryBrandRule(
+          getSeedRecordsForCollection('itr_records') as ITRRecord[]
+        );
+        restored = syncItrListToItr(restored, current.itrListRecords, current.stores).updatedRecords;
+        restored = syncStoresToItr(restored, current.stores).updatedRecords;
+        restored = syncItrReportToItr(restored, current.itrReportRecords).updatedRecords;
+        return restored;
+      };
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const current = stateRef.current;
-        let nextRows: ITRRecord[] = [];
-        if (action === 'restore') {
-          let restored = applyDeliveryBrandRule(
-            getSeedRecordsForCollection('itr_records') as ITRRecord[]
-          );
-          restored = syncItrListToItr(restored, current.itrListRecords, current.stores).updatedRecords;
-          restored = syncStoresToItr(restored, current.stores).updatedRecords;
-          restored = syncItrReportToItr(restored, current.itrReportRecords).updatedRecords;
-          nextRows = restored;
-        }
+        const nextRows = computeNextRows();
         commitLocalPatch({ itrRecords: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'itrRecords', nextRows);
         return;
       }
-      await postJson('/api/itr/reset', { action });
+      try {
+        await postJson('/api/itr/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ itrRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -1373,24 +1395,31 @@ export function useRealtimeTransfers() {
 
   const resetItrGpsTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): ITRRecord[] => {
+        if (action !== 'restore') return [];
+        const current = stateRef.current;
+        let restored = applyDeliveryBrandRule(
+          getSeedRecordsForCollection('itr_gps_records') as ITRRecord[]
+        );
+        restored = syncItrListToItr(restored, current.itrListRecords, current.stores).updatedRecords;
+        restored = syncStoresToItr(restored, current.stores).updatedRecords;
+        restored = syncItrReportToItr(restored, current.itrReportGpsRecords).updatedRecords;
+        return restored;
+      };
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const current = stateRef.current;
-        let nextRows: ITRRecord[] = [];
-        if (action === 'restore') {
-          let restored = applyDeliveryBrandRule(
-            getSeedRecordsForCollection('itr_gps_records') as ITRRecord[]
-          );
-          restored = syncItrListToItr(restored, current.itrListRecords, current.stores).updatedRecords;
-          restored = syncStoresToItr(restored, current.stores).updatedRecords;
-          restored = syncItrReportToItr(restored, current.itrReportGpsRecords).updatedRecords;
-          nextRows = restored;
-        }
+        const nextRows = computeNextRows();
         commitLocalPatch({ itrGpsRecords: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'itrGpsRecords', nextRows);
         return;
       }
-      await postJson('/api/itr-gps/reset', { action });
+      try {
+        await postJson('/api/itr-gps/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ itrGpsRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -1559,17 +1588,24 @@ export function useRealtimeTransfers() {
 
   const resetItrReportTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): ITRReportRecord[] =>
+        action === 'empty'
+          ? []
+          : (getSeedRecordsForCollection('itr_report_records') as ITRReportRecord[]);
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const nextRows =
-          action === 'empty'
-            ? []
-            : (getSeedRecordsForCollection('itr_report_records') as ITRReportRecord[]);
+        const nextRows = computeNextRows();
         commitLocalPatch({ itrReportRecords: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'itrReportRecords', nextRows);
         return;
       }
-      await postJson('/api/itr-reports/reset', { action });
+      try {
+        await postJson('/api/itr-reports/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ itrReportRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -1769,30 +1805,44 @@ export function useRealtimeTransfers() {
 
   const resetItrReportGpsTable = useCallback(
     async (action: 'empty' | 'restore') => {
-      const wsId = workspaceIdRef.current;
-      if (wsId) {
+      const buildLocalPatch = () => {
         const current = stateRef.current;
         const nextRows =
           action === 'empty'
             ? []
             : (getSeedRecordsForCollection('itr_report_gps_records') as ITRReportRecord[]);
-        const callerUid = ownerIdRef.current || wsId;
         const localPatch: Partial<AppStatePayload> = { itrReportGpsRecords: nextRows };
-        const writes: Promise<unknown>[] = [
-          writeTableChunks(wsId, callerUid, 'itrReportGpsRecords', nextRows),
-        ];
+        let syncedItrGps: ITRRecord[] | null = null;
         if (action === 'restore') {
           const syncRes = syncItrReportToItr(current.itrGpsRecords, nextRows);
           if (syncRes.syncedCount > 0) {
-            localPatch.itrGpsRecords = syncRes.updatedRecords;
-            writes.push(writeTableChunks(wsId, callerUid, 'itrGpsRecords', syncRes.updatedRecords));
+            syncedItrGps = syncRes.updatedRecords;
+            localPatch.itrGpsRecords = syncedItrGps;
           }
+        }
+        return { nextRows, localPatch, syncedItrGps };
+      };
+
+      const wsId = workspaceIdRef.current;
+      if (wsId) {
+        const { nextRows, localPatch, syncedItrGps } = buildLocalPatch();
+        const callerUid = ownerIdRef.current || wsId;
+        const writes: Promise<unknown>[] = [
+          writeTableChunks(wsId, callerUid, 'itrReportGpsRecords', nextRows),
+        ];
+        if (syncedItrGps) {
+          writes.push(writeTableChunks(wsId, callerUid, 'itrGpsRecords', syncedItrGps));
         }
         commitLocalPatch(localPatch);
         await Promise.all(writes);
         return;
       }
-      await postJson('/api/itr-reports-gps/reset', { action });
+      try {
+        await postJson('/api/itr-reports-gps/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch(buildLocalPatch().localPatch);
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -2053,8 +2103,7 @@ export function useRealtimeTransfers() {
       collectionName: 'so_wholesale_yuna_records' | 'so_wholesale_gps_records',
       action: 'empty' | 'restore'
     ) => {
-      const wsId = workspaceIdRef.current;
-      if (wsId) {
+      const buildLocalPatch = () => {
         const nextRows =
           action === 'empty'
             ? []
@@ -2077,6 +2126,12 @@ export function useRealtimeTransfers() {
             localPatch.soGpsReportRecords = syncedSoGpsRows;
           }
         }
+        return { nextRows, localPatch, syncedSoYunaRows, syncedSoGpsRows };
+      };
+
+      const wsId = workspaceIdRef.current;
+      if (wsId) {
+        const { nextRows, localPatch, syncedSoYunaRows, syncedSoGpsRows } = buildLocalPatch();
         commitLocalPatch(localPatch);
         const callerUid = ownerIdRef.current || wsId;
         const writes: Promise<unknown>[] = [writeTableChunks(wsId, callerUid, stateKey, nextRows)];
@@ -2089,7 +2144,12 @@ export function useRealtimeTransfers() {
         await Promise.all(writes);
         return;
       }
-      await postJson(`${basePath}/reset`, { action });
+      try {
+        await postJson(`${basePath}/reset`, { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch(buildLocalPatch().localPatch);
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -2429,33 +2489,39 @@ export function useRealtimeTransfers() {
 
   const resetSoReportTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): PoReportRecord[] => {
+        if (action !== 'restore') return [];
+        const current = stateRef.current;
+        let restored = applyDeliveryBrandRule(
+          applyPoGpsFilterRule(
+            getSeedRecordsForCollection('so_report_records') as PoReportRecord[]
+          )
+        );
+        restored = syncItrListToPoReport(restored, current.itrListRecords).updatedRecords;
+        restored = syncSoWholesaleToPoReport(restored, current.soWholesaleYunaRecords, {
+          matchBySoNumberOnly: true,
+        }).updatedRecords;
+        restored = syncStoresToPoReport(restored, current.stores).updatedRecords;
+        restored = syncIntercompanyToPoReport(
+          restored,
+          current.intercompanyReportRecords
+        ).updatedRecords;
+        return applyDeliveryBrandRule(applyPoGpsFilterRule(restored));
+      };
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const current = stateRef.current;
-        let nextRows: PoReportRecord[] = [];
-        if (action === 'restore') {
-          let restored = applyDeliveryBrandRule(
-            applyPoGpsFilterRule(
-              getSeedRecordsForCollection('so_report_records') as PoReportRecord[]
-            )
-          );
-          restored = syncItrListToPoReport(restored, current.itrListRecords).updatedRecords;
-          restored = syncSoWholesaleToPoReport(restored, current.soWholesaleYunaRecords, {
-            matchBySoNumberOnly: true,
-          }).updatedRecords;
-          restored = syncStoresToPoReport(restored, current.stores).updatedRecords;
-          restored = syncIntercompanyToPoReport(
-            restored,
-            current.intercompanyReportRecords
-          ).updatedRecords;
-          restored = applyDeliveryBrandRule(applyPoGpsFilterRule(restored));
-          nextRows = restored;
-        }
+        const nextRows = computeNextRows();
         commitLocalPatch({ soReportRecords: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'soReportRecords', nextRows);
         return;
       }
-      await postJson('/api/po-reports/reset', { action });
+      try {
+        await postJson('/api/po-reports/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ soReportRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -2703,29 +2769,36 @@ export function useRealtimeTransfers() {
 
   const resetSoGpsReportTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): PoReportRecord[] => {
+        if (action !== 'restore') return [];
+        const current = stateRef.current;
+        let restored = applyDeliveryBrandRule(
+          applyPoGpsFilterRule(
+            getSeedRecordsForCollection('so_gps_report_records') as PoReportRecord[]
+          )
+        );
+        restored = syncItrListToPoReport(restored, current.itrListRecords).updatedRecords;
+        restored = syncSoWholesaleToPoReport(
+          restored,
+          current.soWholesaleGpsRecords
+        ).updatedRecords;
+        restored = syncStoresToPoReport(restored, current.stores).updatedRecords;
+        return applyDeliveryBrandRule(applyPoGpsFilterRule(restored));
+      };
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const current = stateRef.current;
-        let nextRows: PoReportRecord[] = [];
-        if (action === 'restore') {
-          let restored = applyDeliveryBrandRule(
-            applyPoGpsFilterRule(
-              getSeedRecordsForCollection('so_gps_report_records') as PoReportRecord[]
-            )
-          );
-          restored = syncItrListToPoReport(restored, current.itrListRecords).updatedRecords;
-          restored = syncSoWholesaleToPoReport(
-            restored,
-            current.soWholesaleGpsRecords
-          ).updatedRecords;
-          restored = syncStoresToPoReport(restored, current.stores).updatedRecords;
-          nextRows = applyDeliveryBrandRule(applyPoGpsFilterRule(restored));
-        }
+        const nextRows = computeNextRows();
         commitLocalPatch({ soGpsReportRecords: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'soGpsReportRecords', nextRows);
         return;
       }
-      await postJson('/api/po-reports-gps/reset', { action });
+      try {
+        await postJson('/api/po-reports-gps/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ soGpsReportRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -2895,12 +2968,14 @@ export function useRealtimeTransfers() {
 
   const resetIntercompanyTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): PoReportRecord[] =>
+        action === 'empty'
+          ? []
+          : (getSeedRecordsForCollection('intercompany_report_records') as PoReportRecord[]);
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const nextRows =
-          action === 'empty'
-            ? []
-            : (getSeedRecordsForCollection('intercompany_report_records') as PoReportRecord[]);
+        const nextRows = computeNextRows();
         commitLocalPatch({ intercompanyReportRecords: nextRows });
         await writeTableChunks(
           wsId,
@@ -2910,7 +2985,12 @@ export function useRealtimeTransfers() {
         );
         return;
       }
-      await postJson('/api/intercompany-reports/reset', { action });
+      try {
+        await postJson('/api/intercompany-reports/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ intercompanyReportRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -3100,17 +3180,24 @@ export function useRealtimeTransfers() {
 
   const resetItrListTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): ItrListRecord[] =>
+        action === 'empty'
+          ? []
+          : (getSeedRecordsForCollection('itr_list_records') as ItrListRecord[]);
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const nextRows =
-          action === 'empty'
-            ? []
-            : (getSeedRecordsForCollection('itr_list_records') as ItrListRecord[]);
+        const nextRows = computeNextRows();
         commitLocalPatch({ itrListRecords: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'itrListRecords', nextRows);
         return;
       }
-      await postJson('/api/itr-list/reset', { action });
+      try {
+        await postJson('/api/itr-list/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ itrListRecords: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
@@ -3323,15 +3410,22 @@ export function useRealtimeTransfers() {
 
   const resetStoresTable = useCallback(
     async (action: 'empty' | 'restore') => {
+      const computeNextRows = (): StoreItem[] =>
+        action === 'empty' ? [] : (getSeedRecordsForCollection('stores') as StoreItem[]);
+
       const wsId = workspaceIdRef.current;
       if (wsId) {
-        const nextRows =
-          action === 'empty' ? [] : (getSeedRecordsForCollection('stores') as StoreItem[]);
+        const nextRows = computeNextRows();
         commitLocalPatch({ stores: nextRows });
         await writeTableChunks(wsId, ownerIdRef.current || wsId, 'stores', nextRows);
         return;
       }
-      await postJson('/api/stores/reset', { action });
+      try {
+        await postJson('/api/stores/reset', { action });
+      } catch (err) {
+        if (!isLocalServerUnavailableError(err)) throw err;
+        commitLocalPatch({ stores: computeNextRows() });
+      }
     },
     [postJson, commitLocalPatch]
   );
