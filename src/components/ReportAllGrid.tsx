@@ -172,10 +172,59 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     ]
   );
 
-  const allRows = useMemo(
+  const [manualToOrDoMap, setManualToOrDoMap] = useState<
+    Record<string, { toOrDoNumber?: string; doSectionToOrDoNumber?: string }>
+  >(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem('report_all_manual_todo_number_v1');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const persistManualToOrDoMap = useCallback(
+    (
+      updater: (
+        prev: Record<string, { toOrDoNumber?: string; doSectionToOrDoNumber?: string }>
+      ) => Record<string, { toOrDoNumber?: string; doSectionToOrDoNumber?: string }>
+    ) => {
+      setManualToOrDoMap((prev) => {
+        const next = updater(prev);
+        try {
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('report_all_manual_todo_number_v1', JSON.stringify(next));
+          }
+        } catch {
+          // Ignore storage quota / restricted iframe errors
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const baseRows = useMemo(
     () => buildReportAllRows(state, selectedSources),
     [state, selectedSources]
   );
+
+  const allRows = useMemo(() => {
+    const keys = Object.keys(manualToOrDoMap);
+    if (keys.length === 0) return baseRows;
+    return baseRows.map((row) => {
+      const override = manualToOrDoMap[row.id];
+      if (!override) return row;
+      return {
+        ...row,
+        toOrDoNumber: override.toOrDoNumber ?? row.toOrDoNumber,
+        doSectionToOrDoNumber: override.doSectionToOrDoNumber ?? row.doSectionToOrDoNumber,
+      };
+    });
+  }, [baseRows, manualToOrDoMap]);
 
   const rowById = useMemo(() => {
     const map = new Map<string, ReportAllRecord>();
@@ -311,6 +360,17 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         );
         return;
       }
+      if (colKey === 'toOrDoNumber' || colKey === 'doSectionToOrDoNumber') {
+        persistManualToOrDoMap((prev) => ({
+          ...prev,
+          [rowId]: {
+            ...prev[rowId],
+            [colKey]: value,
+          },
+        }));
+        return;
+      }
+
       const parsed = row
         ? { sourceKey: row.sourceKey, sourceRecordId: row.sourceRecordId }
         : parseReportAllRowId(rowId);
@@ -353,7 +413,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       }
       await Promise.all(tasks);
     },
-    [rowById, dispatchSingleWriteBack, onNotify]
+    [rowById, dispatchSingleWriteBack, onNotify, persistManualToOrDoMap]
   );
 
   const handleBulkUpdateCells = useCallback(
@@ -364,6 +424,11 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         ReportAllSourceKey,
         Array<{ rowId: string; colKey: string; value: string }>
       >();
+      const manualUpdates: Array<{
+        rowId: string;
+        colKey: 'toOrDoNumber' | 'doSectionToOrDoNumber';
+        value: string;
+      }> = [];
       let skipped = 0;
 
       const pushToBucket = (
@@ -381,6 +446,14 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         const row = rowById.get(u.rowId);
         if (row?.isRemainderRow) {
           skipped++;
+          continue;
+        }
+        if (u.colKey === 'toOrDoNumber' || u.colKey === 'doSectionToOrDoNumber') {
+          manualUpdates.push({
+            rowId: u.rowId,
+            colKey: u.colKey,
+            value: u.value,
+          });
           continue;
         }
         const parsed = row
@@ -410,6 +483,19 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
             linkedMapped.value
           );
         }
+      }
+
+      if (manualUpdates.length > 0) {
+        persistManualToOrDoMap((prev) => {
+          const next = { ...prev };
+          for (const mu of manualUpdates) {
+            next[mu.rowId] = {
+              ...next[mu.rowId],
+              [mu.colKey]: mu.value,
+            };
+          }
+          return next;
+        });
       }
 
       const tasks: Array<Promise<void>> = [];

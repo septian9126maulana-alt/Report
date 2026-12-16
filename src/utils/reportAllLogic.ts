@@ -840,7 +840,7 @@ function mapIntercompanyWithOptionalSo(
   const doQty = Number(ic.doQty) || Number(linkedSo?.doQty) || 0;
   const toNumber = ic.toNumber || linkedSo?.toNumber || '';
   const toQty = Number(ic.toQty) || Number(linkedSo?.toQty) || 0;
-  const toOrDoNumber = formatReportAllNumber(toNumber || doNumber, 'intercompany', 'toDo');
+  const toOrDoNumber = '';
   const toOrDoQty = toQty || doQty;
 
   return {
@@ -967,7 +967,7 @@ function mapItrReportWithOptionalOp(
   const docNumber = formatReportAllNumber(rawDocNumber, sourceKey, 'doc');
   const docQty = Number(rec.itrQty) || Number(linkedOp?.itrQty) || 0;
   const toNumber = rec.toNumber || linkedOp?.toNumber || '';
-  const formattedToOrDoNumber = formatReportAllNumber(toNumber, sourceKey, 'toDo');
+  const formattedToOrDoNumber = '';
   const toQty = Number(rec.toQty) || Number(linkedOp?.tOutQty) || 0;
 
   return {
@@ -1085,7 +1085,7 @@ function mapSoWholesaleWithOptionalSo(
   const doQty = Number(ws.doQty) || Number(linkedSo?.doQty) || 0;
   const toNumber = linkedSo?.toNumber || '';
   const toQty = Number(linkedSo?.toQty) || 0;
-  const toOrDoNumber = formatReportAllNumber(toNumber || doNumber, sourceKey, 'toDo');
+  const toOrDoNumber = '';
   const toOrDoQty = toQty || doQty;
 
   return {
@@ -1223,7 +1223,7 @@ function mapStandaloneItrOp(
     storeName: resolvedStoreName,
     summaryDocNumber: docNumber,
     summaryDocQty: docQty,
-    toOrDoNumber: toNumber,
+    toOrDoNumber: '',
     toOrDoQty: toQty,
     dateCopy: rec.dateCopy ?? '',
     datePicking: rec.datePicking ?? '',
@@ -1239,7 +1239,7 @@ function mapStandaloneItrOp(
     docDate: rec.itrDate || rec.postingDate || '',
     docQty,
     docRemarks: rec.remarks ?? '',
-    doSectionToOrDoNumber: toNumber,
+    doSectionToOrDoNumber: '',
     toNumber,
     iReapToDocNumber: rec.iReapToDocNumber ?? '',
     toStatusCancel: rec.toStatusCancel ?? '',
@@ -1279,7 +1279,7 @@ function mapStandalonePoOp(
   const doQty = Number(rec.doQty) || 0;
   const toNumber = rec.toNumber ?? '';
   const toQty = Number(rec.toQty) || 0;
-  const toOrDoNumber = toNumber || doNumber;
+  const toOrDoNumber = '';
   const toOrDoQty = toQty || doQty;
   return {
     ...base,

@@ -129,48 +129,48 @@ test('Report All maps Intercompany SO YUNA, ITR Report YUNA/GPS ITR Number, and 
   const rawIc = INITIAL_APP_STATE.intercompanyReportRecords[0];
   assert.equal(icRows[0].docNumber, `SO-${rawIc.soYuna}-In`);
   assert.equal(icRows[0].summaryDocNumber, `SO-${rawIc.soYuna}-In`);
-  assert.equal(icRows[0].toOrDoNumber, `TO-${rawIc.toNumber || rawIc.doYuna}-G`);
+  assert.equal(icRows[0].toOrDoNumber, '');
   assert.equal(icRows[0].poGps, rawIc.poGps);
   assert.equal(icRows[0].grpoGps, rawIc.grpoGps);
   assert.equal(icRows[0].doNumber, rawIc.doYuna);
   assert.equal(icRows[0].linkedOperationalKey, 'so');
 
-  // 2a. ITR - TOut - TIn Report YUNA: ITR Number formatted as ITR-{num}-Y, TO as TO-{num}-Y
+  // 2a. ITR - TOut - TIn Report YUNA: ITR Number formatted as ITR-{num}-Y, TO Number / DO Number manual (empty by default)
   const repYunaRows = rows.filter((r) => r.sourceKey === 'report');
   assert.equal(repYunaRows.length, INITIAL_APP_STATE.itrReportRecords.length);
   const rawRepYuna = INITIAL_APP_STATE.itrReportRecords[0];
   assert.equal(repYunaRows[0].docNumber, `ITR-${rawRepYuna.itrNumber}-Y`);
-  assert.equal(repYunaRows[0].toOrDoNumber, rawRepYuna.toNumber ? `TO-${rawRepYuna.toNumber}-Y` : '');
+  assert.equal(repYunaRows[0].toOrDoNumber, '');
   assert.equal(repYunaRows[0].storeCodeOrToWh, rawRepYuna.toWh);
   assert.equal(repYunaRows[0].docStatus, rawRepYuna.itrStatus);
   assert.equal(repYunaRows[0].linkedOperationalKey, 'itr');
 
-  // 2b. ITR - TOut - TIn Report GPS: ITR Number formatted as ITR-{num}-G, TO as TO-{num}-G
+  // 2b. ITR - TOut - TIn Report GPS: ITR Number formatted as ITR-{num}-G, TO Number / DO Number manual (empty by default)
   const repGpsRows = rows.filter((r) => r.sourceKey === 'report-gps');
   assert.equal(repGpsRows.length, INITIAL_APP_STATE.itrReportGpsRecords.length);
   const rawRepGps = INITIAL_APP_STATE.itrReportGpsRecords[0];
   assert.equal(repGpsRows[0].docNumber, `ITR-${rawRepGps.itrNumber}-G`);
-  assert.equal(repGpsRows[0].toOrDoNumber, rawRepGps.toNumber ? `TO-${rawRepGps.toNumber}-G` : '');
+  assert.equal(repGpsRows[0].toOrDoNumber, '');
   assert.equal(repGpsRows[0].linkedOperationalKey, 'itr-gps');
 
-  // 3a. SO WHOLESALE YUNA: SO Number formatted as SO-{num}-YW, DO as DO-{num}-Y
+  // 3a. SO WHOLESALE YUNA: SO Number formatted as SO-{num}-YW, TO Number / DO Number manual (empty by default)
   const wsYunaRows = rows.filter((r) => r.sourceKey === 'so-wholesale-yuna');
   assert.equal(wsYunaRows.length, INITIAL_APP_STATE.soWholesaleYunaRecords.length);
   const rawWsYuna = INITIAL_APP_STATE.soWholesaleYunaRecords[0];
   assert.equal(wsYunaRows[0].docNumber, `SO-${rawWsYuna.soNumber}-YW`);
-  assert.equal(wsYunaRows[0].toOrDoNumber, rawWsYuna.doNumber ? `DO-${rawWsYuna.doNumber}-Y` : '');
+  assert.equal(wsYunaRows[0].toOrDoNumber, '');
   assert.equal(wsYunaRows[0].storeCodeOrToWh, rawWsYuna.customerCode);
   assert.equal(wsYunaRows[0].storeName, rawWsYuna.customerName);
   assert.equal(wsYunaRows[0].refNumber, rawWsYuna.refNumber);
   assert.equal(wsYunaRows[0].doNumber, rawWsYuna.doNumber);
   assert.equal(wsYunaRows[0].doRemarks, rawWsYuna.remarksDelivery);
 
-  // 3b. SO WHOLESALE GPS: SO Number formatted as SO-{num}-GW, DO as DO-{num}-G
+  // 3b. SO WHOLESALE GPS: SO Number formatted as SO-{num}-GW, TO Number / DO Number manual (empty by default)
   const wsGpsRows = rows.filter((r) => r.sourceKey === 'so-wholesale-gps');
   assert.equal(wsGpsRows.length, INITIAL_APP_STATE.soWholesaleGpsRecords.length);
   const rawWsGps = INITIAL_APP_STATE.soWholesaleGpsRecords[0];
   assert.equal(wsGpsRows[0].docNumber, `SO-${rawWsGps.soNumber}-GW`);
-  assert.equal(wsGpsRows[0].toOrDoNumber, rawWsGps.doNumber ? `DO-${rawWsGps.doNumber}-G` : '');
+  assert.equal(wsGpsRows[0].toOrDoNumber, '');
   assert.ok(wsGpsRows.some((r) => r.linkedOperationalKey === 'so-gps'));
 
   // Filtering by an operational template (e.g. ITR YUNA) returns all rows linked to ITR YUNA
@@ -1271,14 +1271,14 @@ test('Report All reconciles duplicate SO/ITR numbers by aligning SO/ITR Qty to T
 
   // Check duplicate ITR group (rows[0], rows[1], rows[2] remainder)
   assert.equal(rows[0].summaryDocNumber, 'ITR-263309901-Y');
-  assert.equal(rows[0].toOrDoNumber, 'TO-263509901-Y');
+  assert.equal(rows[0].toOrDoNumber, '');
   assert.equal(rows[0].summaryDocQty, 40);
   assert.equal(rows[0].docQty, 40);
   assert.equal(rows[0].toOrDoQty, 40);
   assert.equal(rows[0].isRemainderRow, undefined);
 
   assert.equal(rows[1].summaryDocNumber, 'ITR-263309901-Y');
-  assert.equal(rows[1].toOrDoNumber, 'TO-263509902-Y');
+  assert.equal(rows[1].toOrDoNumber, '');
   assert.equal(rows[1].summaryDocQty, 35);
   assert.equal(rows[1].docQty, 35);
   assert.equal(rows[1].toOrDoQty, 35);
@@ -1300,11 +1300,11 @@ test('Report All reconciles duplicate SO/ITR numbers by aligning SO/ITR Qty to T
 
   // Fully fulfilled duplicate SO Wholesale has aligned qty and NO remainder row
   assert.equal(rows[4].summaryDocNumber, 'SO-261099801-YW');
-  assert.equal(rows[4].toOrDoNumber, 'DO-261199801-Y');
+  assert.equal(rows[4].toOrDoNumber, '');
   assert.equal(rows[4].summaryDocQty, 50);
   assert.equal(rows[4].toOrDoQty, 50);
   assert.equal(rows[5].summaryDocNumber, 'SO-261099801-YW');
-  assert.equal(rows[5].toOrDoNumber, 'DO-261199802-Y');
+  assert.equal(rows[5].toOrDoNumber, '');
   assert.equal(rows[5].summaryDocQty, 30);
   assert.equal(rows[5].toOrDoQty, 30);
 
