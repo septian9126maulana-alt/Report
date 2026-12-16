@@ -267,7 +267,7 @@ test('Iterative follow-up commands operate on previous active result (sort + add
     activeDataset: res2.dataset,
   });
   assert.ok(res3.wordDocument);
-  assert.equal(res3.wordDocument.companyName, 'PT. GPS');
+  assert.equal(res3.wordDocument.companyName, 'PT. YUNA ASIA');
   assert.ok(res3.wordDocument.table && res3.wordDocument.table.rows.length > 0);
 });
 
