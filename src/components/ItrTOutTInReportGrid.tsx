@@ -66,7 +66,7 @@ export const ItrTOutTInReportGrid = React.memo(function ItrTOutTInReportGrid({
   onImportRows,
   onResetTable,
   onNotify,
-  title = 'ITR - TOut - TIn Report',
+  title = 'ITR - TOut - TIn Report YUNA',
   subtitle,
   exportFilePrefix = 'itr-tout-tin-report',
   demoRowCountLabel = '24 data contoh',

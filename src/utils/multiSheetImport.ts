@@ -107,8 +107,8 @@ export const BUILTIN_IMPORT_TARGETS: ReadonlyArray<
 > = [
   {
     id: 'itr',
-    defaultLabel: 'ITR',
-    excelSheetName: 'ITR',
+    defaultLabel: 'ITR YUNA',
+    excelSheetName: 'ITR YUNA',
     group: 'Operasional',
     columnCount: ITR_COLUMNS.length,
     headers: ITR_COLUMNS.map((c) => c.label),
@@ -135,13 +135,14 @@ export const BUILTIN_IMPORT_TARGETS: ReadonlyArray<
   },
   {
     id: 'report',
-    defaultLabel: 'ITR - TOut - TIn Report',
-    excelSheetName: 'ITR - TOut - TIn Report',
+    defaultLabel: 'ITR - TOut - TIn Report YUNA',
+    excelSheetName: 'ITR - TOut - TIn Report YUNA',
     group: 'Laporan',
     columnCount: ITR_REPORT_COLUMNS.length,
     headers: ITR_REPORT_COLUMNS.map((c) => c.label),
     aliases: [
       'itr tout tin report',
+      'itr - tout - tin report',
       'itr tout tin report yuna',
       'itr t out t in report',
       'itr t out t in report yuna',
@@ -155,13 +156,14 @@ export const BUILTIN_IMPORT_TARGETS: ReadonlyArray<
   },
   {
     id: 'report-gps',
-    defaultLabel: 'ITR-TOut-TIn Report GPS',
-    excelSheetName: 'ITR-TOut-TIn Report GPS',
+    defaultLabel: 'ITR - TOut - TIn Report GPS',
+    excelSheetName: 'ITR - TOut - TIn Report GPS',
     group: 'Laporan',
     columnCount: ITR_REPORT_COLUMNS.length,
     headers: ITR_REPORT_COLUMNS.map((c) => c.label),
     aliases: [
       'itr tout tin report gps',
+      'itr-tout-tin report gps',
       'itr t out t in report gps',
       'itr tout tin gps',
       'itr report gps',
@@ -171,8 +173,8 @@ export const BUILTIN_IMPORT_TARGETS: ReadonlyArray<
   },
   {
     id: 'so',
-    defaultLabel: 'SO',
-    excelSheetName: 'SO',
+    defaultLabel: 'SO YUNA',
+    excelSheetName: 'SO YUNA',
     group: 'Laporan',
     columnCount: PO_REPORT_COLUMNS.length,
     headers: PO_REPORT_COLUMNS.map((c) => c.label),

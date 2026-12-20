@@ -54,15 +54,15 @@ test('Template catalog exposes all 12 live built-in app templates + custom templ
   };
   const catalog = buildTemplateCatalog(INITIAL_APP_STATE, [custom]);
   assert.equal(catalog.descriptors.length, 13);
-  assert.equal(catalog.descriptors[0].name, 'ITR');
+  assert.equal(catalog.descriptors[0].name, 'ITR YUNA');
   assert.equal(catalog.descriptors[0].columns.length, 12);
-  assert.equal(catalog.descriptors[1].name, 'ITR - TOut - TIn Report');
+  assert.equal(catalog.descriptors[1].name, 'ITR - TOut - TIn Report YUNA');
   assert.equal(catalog.descriptors[1].columns.length, 20);
-  assert.equal(catalog.descriptors[2].name, 'SO');
+  assert.equal(catalog.descriptors[2].name, 'SO YUNA');
   assert.equal(catalog.descriptors[2].columns.length, 13);
   assert.equal(catalog.descriptors[5].name, 'Store Name');
   assert.equal(catalog.descriptors[5].columns.length, 27);
-  assert.equal(catalog.descriptors[6].name, 'ITR-TOut-TIn Report GPS');
+  assert.equal(catalog.descriptors[6].name, 'ITR - TOut - TIn Report GPS');
   assert.equal(catalog.descriptors[6].columns.length, 20);
   assert.equal(catalog.descriptors[7].name, 'ITR GPS');
   assert.equal(catalog.descriptors[7].columns.length, 19);
@@ -786,7 +786,7 @@ test('ITR GPS template resolves cleanly in Asisten AI and syncs 1-to-1 from ITR-
   const catalog = buildTemplateCatalog(INITIAL_APP_STATE);
 
   const planGps = interpretCommandLocally({
-    prompt: 'Gabungkan ITR GPS dan ITR-TOut-TIn Report GPS lalu jumlahkan Qty berdasarkan Brand',
+    prompt: 'Gabungkan ITR GPS dan ITR - TOut - TIn Report GPS lalu jumlahkan Qty berdasarkan Brand',
     selectedTemplateIds: [],
     catalog,
     uploadedFiles: [],

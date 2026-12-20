@@ -3082,6 +3082,19 @@ function safeStatus(value) {
 }
 
 // src/lib/tableChunkCodec.ts
+var TABLE_KEYS = [
+  "itrRecords",
+  "itrGpsRecords",
+  "itrReportRecords",
+  "itrReportGpsRecords",
+  "soReportRecords",
+  "soGpsReportRecords",
+  "soWholesaleYunaRecords",
+  "soWholesaleGpsRecords",
+  "intercompanyReportRecords",
+  "itrListRecords",
+  "stores"
+];
 var TABLE_CHUNK_ENCODING = "tuple-v1";
 function s(v, maxLen) {
   return clampStr(v, maxLen);
@@ -3562,7 +3575,59 @@ async function writeStateAsync() {
     }
   }
 }
+var stateEpoch = 1;
+var fullStateCache = null;
+var tableJsonCache = /* @__PURE__ */ new Map();
+function invalidateStateJsonCache() {
+  stateEpoch += 1;
+  fullStateCache = null;
+  tableJsonCache.clear();
+}
+function gzipJsonBuffer(raw) {
+  return zlib.gzipSync(raw, { level: 1 });
+}
+function sendCachedJson(req, res, cache) {
+  const acceptEncoding = req.headers["accept-encoding"] ?? "";
+  if (typeof acceptEncoding === "string" && acceptEncoding.includes("gzip")) {
+    res.status(200);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Encoding", "gzip");
+    res.setHeader("Vary", "Accept-Encoding");
+    res.send(cache.gzip);
+    return;
+  }
+  res.status(200).type("application/json").send(cache.raw);
+}
+function getFullStateCache() {
+  if (fullStateCache && fullStateCache.epoch === stateEpoch) return fullStateCache;
+  const raw = Buffer.from(
+    JSON.stringify({
+      state: appState,
+      revision: stateRevision,
+      activeClients: sseClients.size
+    }),
+    "utf8"
+  );
+  fullStateCache = { epoch: stateEpoch, raw, gzip: gzipJsonBuffer(raw) };
+  return fullStateCache;
+}
+function getTableCache(tableKey) {
+  const hit = tableJsonCache.get(tableKey);
+  if (hit && hit.epoch === stateEpoch) return hit;
+  const raw = Buffer.from(
+    JSON.stringify({
+      key: tableKey,
+      rows: appState[tableKey],
+      revision: stateRevision
+    }),
+    "utf8"
+  );
+  const cached = { epoch: stateEpoch, raw, gzip: gzipJsonBuffer(raw) };
+  tableJsonCache.set(tableKey, cached);
+  return cached;
+}
 function schedulePersistState() {
+  invalidateStateJsonCache();
   persistDirty = true;
   if (persistTimer) return;
   persistTimer = setTimeout(() => {
@@ -3640,6 +3705,7 @@ data: ${payload}
   }
 }
 function broadcastStatePatch(reason, patch, sourceClientId) {
+  invalidateStateJsonCache();
   stateRevision += 1;
   if (sseClients.size === 0) return;
   let hasRecipients = false;
@@ -3753,11 +3819,26 @@ data: ${JSON.stringify({
     });
   });
   app.get("/api/state", (req, res) => {
+    sendCachedJson(req, res, getFullStateCache());
+  });
+  app.get("/api/state/meta", (req, res) => {
+    const counts = {};
+    for (const key of TABLE_KEYS) {
+      counts[key] = appState[key].length;
+    }
     sendJson(req, res, {
-      state: appState,
       revision: stateRevision,
-      activeClients: sseClients.size
+      activeClients: sseClients.size,
+      counts
     });
+  });
+  app.get("/api/tables/:key", (req, res) => {
+    const key = req.params.key;
+    if (!TABLE_KEYS.includes(key)) {
+      res.status(404).json({ error: "Tabel tidak ditemukan." });
+      return;
+    }
+    sendCachedJson(req, res, getTableCache(key));
   });
   app.post("/api/itr", (req, res) => {
     const body = req.body;
@@ -4291,7 +4372,7 @@ data: ${JSON.stringify({
       patch.itrRecords = appState.itrRecords;
     }
     schedulePersistState();
-    broadcastStatePatch("ITR - TOut - TIn Report diperbarui", patch, getSourceClientId(req));
+    broadcastStatePatch("ITR - TOut - TIn Report YUNA diperbarui", patch, getSourceClientId(req));
     sendJson(req, res, { record: updated, patch, revision: stateRevision });
   });
   app.post("/api/itr-reports/bulk-cells", (req, res) => {
@@ -4395,7 +4476,7 @@ data: ${JSON.stringify({
       const patch2 = { itrReportRecords: appState.itrReportRecords };
       schedulePersistState();
       broadcastStatePatch(
-        "Data contoh ITR - TOut - TIn Report dipulihkan",
+        "Data contoh ITR - TOut - TIn Report YUNA dipulihkan",
         patch2,
         getSourceClientId(req)
       );
@@ -4406,7 +4487,7 @@ data: ${JSON.stringify({
     const patch = { itrReportRecords: appState.itrReportRecords };
     schedulePersistState();
     broadcastStatePatch(
-      "Tabel ITR - TOut - TIn Report dikosongkan",
+      "Tabel ITR - TOut - TIn Report YUNA dikosongkan",
       patch,
       getSourceClientId(req)
     );
@@ -4442,7 +4523,7 @@ data: ${JSON.stringify({
       patch.itrGpsRecords = appState.itrGpsRecords;
     }
     schedulePersistState();
-    broadcastStatePatch("ITR-TOut-TIn Report GPS diperbarui", patch, getSourceClientId(req));
+    broadcastStatePatch("ITR - TOut - TIn Report GPS diperbarui", patch, getSourceClientId(req));
     sendJson(req, res, { record: updated, patch, revision: stateRevision });
   });
   app.post("/api/itr-reports-gps/bulk-cells", (req, res) => {
@@ -4559,7 +4640,7 @@ data: ${JSON.stringify({
       }
       schedulePersistState();
       broadcastStatePatch(
-        "Data contoh ITR-TOut-TIn Report GPS dipulihkan",
+        "Data contoh ITR - TOut - TIn Report GPS dipulihkan",
         patch2,
         getSourceClientId(req)
       );
@@ -4572,7 +4653,7 @@ data: ${JSON.stringify({
     };
     schedulePersistState();
     broadcastStatePatch(
-      "Tabel ITR-TOut-TIn Report GPS dikosongkan",
+      "Tabel ITR - TOut - TIn Report GPS dikosongkan",
       patch,
       getSourceClientId(req)
     );
@@ -5897,6 +5978,13 @@ data: ${JSON.stringify({
   }
   httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
+    setImmediate(() => {
+      try {
+        getFullStateCache();
+      } catch (err) {
+        console.error("Failed to warm state cache:", err);
+      }
+    });
   });
   const shutdown = () => {
     flushPersistStateSync();

@@ -86,7 +86,7 @@ interface NavItemConfig {
 const BUILTIN_NAV_ITEMS: Array<Omit<NavItemConfig, 'defaultOrder'>> = [
   {
     id: 'itr',
-    label: 'ITR',
+    label: 'ITR YUNA',
     group: 'Operasional',
     subtitle: 'Template 12 kolom ITR YUNA (Document Number s/d Document Status)',
     icon: FileSpreadsheet,
@@ -114,21 +114,21 @@ const BUILTIN_NAV_ITEMS: Array<Omit<NavItemConfig, 'defaultOrder'>> = [
   },
   {
     id: 'report',
-    label: 'ITR - TOut - TIn Report',
+    label: 'ITR - TOut - TIn Report YUNA',
     group: 'Laporan',
     subtitle: 'Rekapitulasi 20 kolom SAP dan sinkronisasi TO',
     icon: Table2,
   },
   {
     id: 'report-gps',
-    label: 'ITR-TOut-TIn Report GPS',
+    label: 'ITR - TOut - TIn Report GPS',
     group: 'Laporan',
     subtitle: 'Rekapitulasi 20 kolom SAP GPS (ITR, TOut, TIn & iReap)',
     icon: Table2,
   },
   {
     id: 'so',
-    label: 'SO',
+    label: 'SO YUNA',
     group: 'Laporan',
     subtitle: 'Template 13 kolom SO YUNA (Document Number s/d BRAND)',
     icon: ClipboardList,
@@ -2108,7 +2108,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
               key="itr-gps"
               title="ITR GPS"
               columns={ITR_GPS_COLUMNS}
-              reportSourceLabel="ITR-TOut-TIn Report GPS"
+              reportSourceLabel="ITR - TOut - TIn Report GPS"
               syncButtonLabel="Sinkronkan TO dari Report GPS"
               exportFilePrefix="itr-gps-master"
               demoRowCountLabel="20 data contoh"
@@ -2147,11 +2147,11 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
           ) : activeTab === 'report-gps' ? (
             <ItrTOutTInReportGrid
               key="report-gps"
-              title="ITR-TOut-TIn Report GPS"
+              title="ITR - TOut - TIn Report GPS"
               subtitle="Template 20 kolom SAP GPS (Brand, ITR, TOut, TIn, iReap Doc & Remarks)"
               exportFilePrefix="itr-tout-tin-report-gps"
               demoRowCountLabel="20 data contoh"
-              importDescription="Tempel data 20 kolom langsung dari SAP/Excel GPS (Brand s/d TO Remarks) atau unggah file CSV/TSV. Penyimpanan ini khusus untuk template ITR-TOut-TIn Report GPS."
+              importDescription="Tempel data 20 kolom langsung dari SAP/Excel GPS (Brand s/d TO Remarks) atau unggah file CSV/TSV. Penyimpanan ini khusus untuk template ITR - TOut - TIn Report GPS."
               importPlaceholder={
                 'Brand\tITR Number\tITR Status\tITR Date\tFrom WH\tTo WH\tReason\tITR Qty\tTO Number\nFITFLOP\t193300000\tClosed\t11.04.19\tRTGDPPIM\tGRG10001\tStock Consolidation\t126.00\t193500005'
               }

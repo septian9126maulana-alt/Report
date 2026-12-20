@@ -82,7 +82,7 @@ interface PoReportGridProps {
 }
 
 export const PoReportGrid = React.memo(function PoReportGrid({
-  title = 'SO',
+  title = 'SO YUNA',
   gridTitle = 'SO · PO–GRPO',
   exportFilePrefix = 'so-po-grpo-report',
   secondarySyncLabel = 'Sinkronkan dari Intercompany',

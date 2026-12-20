@@ -1197,7 +1197,7 @@ async function startServer() {
     }
 
     schedulePersistState();
-    broadcastStatePatch('ITR - TOut - TIn Report diperbarui', patch, getSourceClientId(req));
+    broadcastStatePatch('ITR - TOut - TIn Report YUNA diperbarui', patch, getSourceClientId(req));
     sendJson(req, res, { record: updated, patch, revision: stateRevision });
   });
 
@@ -1315,7 +1315,7 @@ async function startServer() {
       const patch: Partial<AppStatePayload> = { itrReportRecords: appState.itrReportRecords };
       schedulePersistState();
       broadcastStatePatch(
-        'Data contoh ITR - TOut - TIn Report dipulihkan',
+        'Data contoh ITR - TOut - TIn Report YUNA dipulihkan',
         patch,
         getSourceClientId(req)
       );
@@ -1326,7 +1326,7 @@ async function startServer() {
     const patch: Partial<AppStatePayload> = { itrReportRecords: appState.itrReportRecords };
     schedulePersistState();
     broadcastStatePatch(
-      'Tabel ITR - TOut - TIn Report dikosongkan',
+      'Tabel ITR - TOut - TIn Report YUNA dikosongkan',
       patch,
       getSourceClientId(req)
     );
@@ -1368,7 +1368,7 @@ async function startServer() {
       patch.itrGpsRecords = appState.itrGpsRecords;
     }
     schedulePersistState();
-    broadcastStatePatch('ITR-TOut-TIn Report GPS diperbarui', patch, getSourceClientId(req));
+    broadcastStatePatch('ITR - TOut - TIn Report GPS diperbarui', patch, getSourceClientId(req));
     sendJson(req, res, { record: updated, patch, revision: stateRevision });
   });
 
@@ -1498,7 +1498,7 @@ async function startServer() {
       }
       schedulePersistState();
       broadcastStatePatch(
-        'Data contoh ITR-TOut-TIn Report GPS dipulihkan',
+        'Data contoh ITR - TOut - TIn Report GPS dipulihkan',
         patch,
         getSourceClientId(req)
       );
@@ -1511,7 +1511,7 @@ async function startServer() {
     };
     schedulePersistState();
     broadcastStatePatch(
-      'Tabel ITR-TOut-TIn Report GPS dikosongkan',
+      'Tabel ITR - TOut - TIn Report GPS dikosongkan',
       patch,
       getSourceClientId(req)
     );

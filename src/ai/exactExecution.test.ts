@@ -636,18 +636,18 @@ test('Multi-Sheet Checked Templates: "buatkan hasil dari pilihan yang di centang
   assert.equal(preview.outputStructure.sheets?.length, 3);
   assert.deepEqual(
     preview.outputStructure.sheets?.map((s) => s.name),
-    ['ITR', 'ITR - TOut - TIn Report', 'SO']
+    ['ITR YUNA', 'ITR - TOut - TIn Report YUNA', 'SO YUNA']
   );
 
-  // Actual execution creates 1 workbook dataset with Sheet 1 = ITR and extraSheets = [ITR - TOut - TIn Report, SO]
+  // Actual execution creates 1 workbook dataset with Sheet 1 = ITR YUNA and extraSheets = [ITR - TOut - TIn Report YUNA, SO YUNA]
   const res = executeCommandPlan(plan, { catalog, uploadedFiles: [] });
   assert.equal(res.status, 'success');
   assert.equal(res.selfCheck?.overallStatus, 'pass');
   assert.ok(res.dataset);
-  assert.equal(res.dataset.primarySheetName, 'ITR');
+  assert.equal(res.dataset.primarySheetName, 'ITR YUNA');
   assert.equal(res.dataset.extraSheets?.length, 2);
-  assert.equal(res.dataset.extraSheets?.[0].primarySheetName, 'ITR - TOut - TIn Report');
-  assert.equal(res.dataset.extraSheets?.[1].primarySheetName, 'SO');
+  assert.equal(res.dataset.extraSheets?.[0].primarySheetName, 'ITR - TOut - TIn Report YUNA');
+  assert.equal(res.dataset.extraSheets?.[1].primarySheetName, 'SO YUNA');
 
   const itrTpl = catalog.datasetsById.get('tpl-itr')!;
   const reportTpl = catalog.datasetsById.get('tpl-itr-report')!;
@@ -669,7 +669,7 @@ test('Multi-Sheet Checked Templates: "buatkan hasil dari pilihan yang di centang
   assert.equal(wb.worksheets.length, 3);
   assert.deepEqual(
     wb.worksheets.map((ws) => ws.name),
-    ['ITR', 'ITR - TOut - TIn Report', 'SO']
+    ['ITR YUNA', 'ITR - TOut - TIn Report YUNA', 'SO YUNA']
   );
   // Sheet 1 header & rows
   assert.equal(wb.worksheets[0].getRow(1).getCell(1).value, itrTpl.columns[0]);
@@ -746,7 +746,7 @@ test('Multi-Sheet Uploaded Files: combining 2 custom uploaded spreadsheets into 
 test('Status: Open saja filters ALL sheets in a multi-sheet workbook using actual Status columns (not Cancel columns) and allows re-filtering to Closed', () => {
   const catalog = buildTemplateCatalog(INITIAL_APP_STATE);
 
-  // Build 2-sheet workbook: Template 2 (ITR - TOut - TIn Report) + Template 4 (Intercompany Report)
+  // Build 2-sheet workbook: Template 2 (ITR - TOut - TIn Report YUNA) + Template 4 (Intercompany Report)
   const combinePlan = interpretCommandLocally({
     prompt: 'Buatkan hasil dari pilihan yang dicentang menjadi 1 file namun masing-masing sheet',
     selectedTemplateIds: ['tpl-itr-report', 'tpl-intercompany'],
@@ -780,7 +780,7 @@ test('Status: Open saja filters ALL sheets in a multi-sheet workbook using actua
   assert.equal(openRes.status, 'success');
   assert.equal(openRes.selfCheck?.overallStatus, 'pass');
   assert.ok(openRes.dataset);
-  assert.equal(openRes.dataset.primarySheetName, 'ITR - TOut - TIn Report');
+  assert.equal(openRes.dataset.primarySheetName, 'ITR - TOut - TIn Report YUNA');
   assert.equal(openRes.dataset.extraSheets?.length, 1);
   assert.equal(openRes.dataset.extraSheets?.[0].primarySheetName, 'Intercompany Report');
 
@@ -879,12 +879,12 @@ test('Custom manual Status option parses arbitrary text (e.g. "Status bertuliska
   assert.equal(res.dataset?.rows[0]['Order No'], 'ORD-2');
 });
 
-test('Template 7 ITR-TOut-TIn Report GPS resolves with exact 20 columns and 20 GPS rows in AI catalog', () => {
+test('Template 7 ITR - TOut - TIn Report GPS resolves with exact 20 columns and 20 GPS rows in AI catalog', () => {
   const catalog = buildTemplateCatalog(INITIAL_APP_STATE);
   const gpsDescriptor = catalog.descriptors.find((t) => t.id === 'tpl-itr-report-gps');
   assert.ok(gpsDescriptor, 'Template 7 (tpl-itr-report-gps) harus terdaftar di katalog AI');
   assert.equal(gpsDescriptor.index, 7);
-  assert.equal(gpsDescriptor.name, 'ITR-TOut-TIn Report GPS');
+  assert.equal(gpsDescriptor.name, 'ITR - TOut - TIn Report GPS');
   assert.equal(gpsDescriptor.columns.length, 20);
   assert.equal(gpsDescriptor.columns[0], 'Brand');
   assert.equal(gpsDescriptor.columns[19], 'TO Remarks');
@@ -901,9 +901,9 @@ test('Template 7 ITR-TOut-TIn Report GPS resolves with exact 20 columns and 20 G
   assert.equal(gpsDataset.rows[19]['ITR Number'], '193300019');
   assert.equal(gpsDataset.rows[19]['TO Remarks'], 'FITFLOP KUNCIT - YELLOW 4');
 
-  // Prompt referencing ITR-TOut-TIn Report GPS resolves specifically to Template 7 (not Template 2)
+  // Prompt referencing ITR - TOut - TIn Report GPS resolves specifically to Template 7 (not Template 2)
   const plan = interpretCommandLocally({
-    prompt: 'Filter Brand COLUMBIA SPORTSWEAR dari ITR-TOut-TIn Report GPS',
+    prompt: 'Filter Brand COLUMBIA SPORTSWEAR dari ITR - TOut - TIn Report GPS',
     selectedTemplateIds: [],
     catalog,
     uploadedFiles: [],

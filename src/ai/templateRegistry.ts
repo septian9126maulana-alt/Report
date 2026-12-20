@@ -76,8 +76,8 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
   {
     id: 'tpl-itr',
     index: 1,
-    name: 'ITR',
-    shortName: 'Template 1 · ITR',
+    name: 'ITR YUNA',
+    shortName: 'Template 1 · ITR YUNA',
     aliases: [
       'itr',
       'itr yuna',
@@ -96,8 +96,8 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
   {
     id: 'tpl-itr-report',
     index: 2,
-    name: 'ITR - TOut - TIn Report',
-    shortName: 'Template 2 · ITR Report',
+    name: 'ITR - TOut - TIn Report YUNA',
+    shortName: 'Template 2 · ITR Report YUNA',
     aliases: [
       'itr - tout - tin report',
       'itr - tout - tin report yuna',
@@ -119,8 +119,8 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
   {
     id: 'tpl-so',
     index: 3,
-    name: 'SO',
-    shortName: 'Template 3 · SO',
+    name: 'SO YUNA',
+    shortName: 'Template 3 · SO YUNA',
     aliases: ['so', 'so yuna', 'po report', 'template 3', 'template ketiga', 'template tiga', 't3', 'tabel so'],
     description: 'Template 13 kolom SO YUNA (Document Number, Posting/Update/Due Date, Generation Time, Filter, To Warehouse Code, Store Name, Customer/Vendor Code, Total Quantity, Remarks, Document Status, BRAND)',
     extract: (state) => mapTypedRowsToDataset(state.soReportRecords, PO_REPORT_COLUMNS),
@@ -183,7 +183,7 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
   {
     id: 'tpl-itr-report-gps',
     index: 7,
-    name: 'ITR-TOut-TIn Report GPS',
+    name: 'ITR - TOut - TIn Report GPS',
     shortName: 'Template 7 · ITR Report GPS',
     aliases: [
       'itr-tout-tin report gps',
@@ -599,7 +599,7 @@ export function extractTemplateReferencesFromPrompt(
     }
   }
 
-  // 3. Detect built-in or custom template names (longest first so "ITR-TOut-TIn Report GPS" beats "ITR - TOut - TIn Report" and "ITR")
+  // 3. Detect built-in or custom template names (longest first so "ITR - TOut - TIn Report GPS" beats "ITR - TOut - TIn Report YUNA" and "ITR YUNA")
   const namedCandidates: Array<{ id: string; pattern: string }> = [
     { id: 'tpl-report-all', pattern: 'report all' },
     { id: 'tpl-report-all', pattern: 'all report' },
