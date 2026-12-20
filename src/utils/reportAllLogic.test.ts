@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AppStatePayload, PoReportRecord, SoWholesaleRecord } from '../types/transfer';
 import {
+  applyManualSummaryDocResolution,
   buildReportAllRows,
   countReportAllOpenRows,
   countReportAllRows,
@@ -239,8 +240,100 @@ test('Report All Open keeps only rows whose SO Status / ITR Status is Open', () 
   assert.equal(openRows.length, 2);
   assert.deepEqual(
     openRows.map((row) => row.docNumber).sort(),
-    ['263300101', '263300103']
+    ['SO-263300101-Y', 'SO-263300103-Y']
   );
   assert.equal(countReportAllRows(state), 3);
   assert.equal(countReportAllOpenRows(state), 2);
+});
+
+test('Report All keeps summary SO/ITR number manual and shows linked template columns only after it is filled', () => {
+  const state = makeBaseState({
+    itrRecords: [
+      {
+        id: 'itr-linked',
+        rowNo: 1,
+        itrNumber: '263305113',
+        postingDate: '14.12.26',
+        dateOfUpdate: '14.12.26',
+        dueDate: '14.01.27',
+        generationTime: '17:44',
+        filter: '',
+        fromWarehouse: 'YRG10001',
+        toWarehouse: 'YNSIAREG',
+        storeName: '',
+        customerVendorCode: '',
+        itrQty: 106,
+        remarks: '',
+        status: 'Open',
+        brand: 'COLUMBIA SPORTSWEAR',
+        reason: 'New Allocation',
+        prepare: 'Siap',
+        dateCopy: '20.12.26',
+        datePicking: '20.12.26',
+        toNumber: '',
+        tOutQty: 0,
+        updatedAt: '2026-12-20T00:00:00Z',
+      } as never,
+    ],
+    itrReportRecords: [
+      {
+        id: 'rep-linked',
+        rowNo: 1,
+        brand: 'COLUMBIA SPORTSWEAR',
+        itrNumber: '263305113',
+        itrStatus: 'Open',
+        itrDate: '14.12.26',
+        fromWh: 'YRG10001',
+        toWh: 'YNSIAREG',
+        reason: 'New Allocation',
+        itrQty: 106,
+        toNumber: '',
+        iReapToDocNumber: '',
+        toStatusCancel: '',
+        toDate: '',
+        toQty: 0,
+        tInNumber: '',
+        iReapTInDocNumber: '',
+        tInStatusCancel: '',
+        tInDate: '',
+        tInQty: 0,
+        itrRemarks: '',
+        toRemarks: '',
+        updatedAt: '2026-12-20T00:00:00Z',
+      },
+    ],
+  });
+
+  const baseRows = buildReportAllRows(state);
+  const reportRow = baseRows.find((row) => row.sourceKey === 'report');
+  assert.ok(reportRow);
+  assert.equal(reportRow.summaryDocNumber, 'ITR-263305113-Y');
+  assert.equal(reportRow.postingDate, '14.12.26');
+  assert.equal(reportRow.prepare, 'Siap');
+
+  const hiddenRows = applyManualSummaryDocResolution(baseRows, {});
+  const hidden = hiddenRows.find((row) => row.id === reportRow.id);
+  assert.ok(hidden);
+  assert.equal(hidden.summaryDocNumber, 'ITR-263305113-Y');
+  assert.equal(hidden.postingDate, '');
+  assert.equal(hidden.prepare, '');
+  assert.equal(hidden.brand, '');
+  assert.equal(hidden.docNumber, 'ITR-263305113-Y');
+  assert.equal(hidden.fromWh, '');
+  assert.equal(hidden.sourceTemplate, '');
+  assert.equal(hidden.summaryDocQty, 0);
+  assert.equal(hidden.docStatus, '');
+
+  const filledRows = applyManualSummaryDocResolution(baseRows, {
+    [reportRow.id]: '263305113',
+  });
+  const filled = filledRows.find((row) => row.id === reportRow.id);
+  assert.ok(filled);
+  assert.equal(filled.summaryDocNumber, 'ITR-263305113-Y');
+  assert.equal(filled.postingDate, '14.12.26');
+  assert.equal(filled.prepare, 'Siap');
+  assert.equal(filled.dateCopy, '20.12.26');
+  assert.equal(filled.brand, 'COLUMBIA SPORTSWEAR');
+  assert.equal(filled.docNumber, 'ITR-263305113-Y');
+  assert.equal(filled.fromWh, 'YRG10001');
 });

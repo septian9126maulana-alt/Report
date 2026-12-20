@@ -61,8 +61,8 @@ export const IntercompanyReportGrid = React.memo(function IntercompanyReportGrid
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof PoReportRecord & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof PoReportRecord & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<(keyof PoReportRecord & string) | 'rowNo' | null>('poGps');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 

@@ -81,8 +81,8 @@ export const StoreListView = React.memo(function StoreListView({
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof StoreItem & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof StoreItem & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<(keyof StoreItem & string) | 'rowNo' | null>('warehouseCode');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [warehouseCode, setWarehouseCode] = useState('');

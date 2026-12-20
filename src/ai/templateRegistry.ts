@@ -11,6 +11,7 @@ import {
   STORE_COLUMNS,
 } from '../utils/transferLogic';
 import {
+  applyReportAllDisplayResolution,
   buildReportAllRows,
   filterReportAllOpenRows,
   REPORT_ALL_COLUMNS,
@@ -292,7 +293,8 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
     ],
     description:
       'Gabungan live-link 79 kolom dari 9 template (ITR YUNA, ITR GPS, ITR Report YUNA/GPS, SO YUNA/GPS, SO WHOLESALE YUNA/GPS & Intercompany Report)',
-    extract: (state) => mapTypedRowsToDataset(buildReportAllRows(state), REPORT_ALL_COLUMNS),
+    extract: (state) =>
+      mapTypedRowsToDataset(applyReportAllDisplayResolution(buildReportAllRows(state)), REPORT_ALL_COLUMNS),
   },
   {
     id: 'tpl-report-all-open',
@@ -312,7 +314,10 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
     description:
       'Duplikat Report All yang hanya menampilkan baris dengan SO Status / ITR Status Open',
     extract: (state) =>
-      mapTypedRowsToDataset(filterReportAllOpenRows(buildReportAllRows(state)), REPORT_ALL_COLUMNS),
+      mapTypedRowsToDataset(
+        applyReportAllDisplayResolution(filterReportAllOpenRows(buildReportAllRows(state))),
+        REPORT_ALL_COLUMNS
+      ),
   },
 ];
 

@@ -10,6 +10,7 @@ import type {
   SoWholesaleRecord,
 } from '../types/transfer';
 import { parseDateToSortKey } from './dateFilter';
+import { stripKnownNumberAffixes } from './templateNumberFormat';
 
 export interface ReportAllSourceMeta {
   key: ReportAllSourceKey;
@@ -753,22 +754,24 @@ function indexPoOperational(records: PoReportRecord[]): PoLookupIndex {
   return idx;
 }
 
-const REPORT_ALL_NUMBER_AFFIXES: Partial<
-  Record<
-    ReportAllSourceKey,
-    {
-      docPrefix: string;
-      docSuffix: string;
-      toDoPrefix: string;
-      toDoSuffix: string;
-    }
-  >
+const REPORT_ALL_NUMBER_AFFIXES: Record<
+  ReportAllSourceKey,
+  {
+    docPrefix: string;
+    docSuffix: string;
+    toDoPrefix: string;
+    toDoSuffix: string;
+  }
 > = {
+  itr: { docPrefix: 'ITR-', docSuffix: '-Y', toDoPrefix: 'TO-', toDoSuffix: '-Y' },
+  'itr-gps': { docPrefix: 'ITR-', docSuffix: '-G', toDoPrefix: 'TO-', toDoSuffix: '-G' },
   report: { docPrefix: 'ITR-', docSuffix: '-Y', toDoPrefix: 'TO-', toDoSuffix: '-Y' },
   'report-gps': { docPrefix: 'ITR-', docSuffix: '-G', toDoPrefix: 'TO-', toDoSuffix: '-G' },
-  intercompany: { docPrefix: 'SO-', docSuffix: '-In', toDoPrefix: 'TO-', toDoSuffix: '-G' },
-  'so-wholesale-yuna': { docPrefix: 'SO-', docSuffix: '-YW', toDoPrefix: 'DO-', toDoSuffix: '-Y' },
-  'so-wholesale-gps': { docPrefix: 'SO-', docSuffix: '-GW', toDoPrefix: 'DO-', toDoSuffix: '-G' },
+  so: { docPrefix: 'SO-', docSuffix: '-Y', toDoPrefix: 'DO-', toDoSuffix: '-Y' },
+  'so-gps': { docPrefix: 'SO-', docSuffix: '-G', toDoPrefix: 'DO-', toDoSuffix: '-G' },
+  intercompany: { docPrefix: 'SO-', docSuffix: '-Y', toDoPrefix: 'TO-', toDoSuffix: '-G' },
+  'so-wholesale-yuna': { docPrefix: 'SO-', docSuffix: '-Y', toDoPrefix: 'DO-', toDoSuffix: '-Y' },
+  'so-wholesale-gps': { docPrefix: 'SO-', docSuffix: '-G', toDoPrefix: 'DO-', toDoSuffix: '-G' },
 };
 
 export function formatReportAllNumber(
@@ -782,14 +785,8 @@ export function formatReportAllNumber(
   if (!aff) return trimmed;
   const prefix = kind === 'doc' ? aff.docPrefix : aff.toDoPrefix;
   const suffix = kind === 'doc' ? aff.docSuffix : aff.toDoSuffix;
-  if (
-    trimmed.startsWith(prefix) &&
-    trimmed.endsWith(suffix) &&
-    trimmed.length > prefix.length + suffix.length
-  ) {
-    return trimmed;
-  }
-  return `${prefix}${trimmed}${suffix}`;
+  const core = stripKnownNumberAffixes(trimmed) || trimmed;
+  return `${prefix}${core}${suffix}`;
 }
 
 export function stripReportAllNumberAffix(
@@ -801,16 +798,87 @@ export function stripReportAllNumberAffix(
   if (!trimmed) return '';
   const aff = REPORT_ALL_NUMBER_AFFIXES[sourceKey];
   if (!aff) return trimmed;
-  const prefix = kind === 'doc' ? aff.docPrefix : aff.toDoPrefix;
-  const suffix = kind === 'doc' ? aff.docSuffix : aff.toDoSuffix;
-  if (
-    trimmed.startsWith(prefix) &&
-    trimmed.endsWith(suffix) &&
-    trimmed.length > prefix.length + suffix.length
-  ) {
-    return trimmed.slice(prefix.length, trimmed.length - suffix.length).trim();
+  return stripKnownNumberAffixes(trimmed) || trimmed;
+}
+
+function reportAllFieldSuffix(sourceKey: ReportAllSourceKey, prefix: string): string {
+  if (sourceKey === 'intercompany') {
+    if (prefix === 'SO-' || prefix === 'DO-') return '-Y';
+    if (prefix === 'TO-' || prefix === 'TI-' || prefix === 'PO-' || prefix === 'GR-') return '-G';
   }
-  return trimmed;
+  return REPORT_ALL_NUMBER_AFFIXES[sourceKey]?.docSuffix ?? '';
+}
+
+function formatReportAllFieldNumber(
+  raw: string,
+  sourceKey: ReportAllSourceKey,
+  prefix: string
+): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const suffix = reportAllFieldSuffix(sourceKey, prefix);
+  let core = stripKnownNumberAffixes(trimmed) || trimmed;
+  if (prefix === 'GR-') {
+    core = core.replace(/^GRPO-/i, '').replace(/^GR-/i, '').trim() || core;
+  }
+  return `${prefix}${core}${suffix}`;
+}
+
+export function formatReportAllRowNumbers(row: ReportAllRecord): ReportAllRecord {
+  const docPrefix = REPORT_ALL_NUMBER_AFFIXES[row.sourceKey]?.docPrefix ?? '';
+  const docNumber = docPrefix
+    ? formatReportAllFieldNumber(row.docNumber || row.summaryDocNumber, row.sourceKey, docPrefix)
+    : row.docNumber;
+  const toNumber = formatReportAllFieldNumber(row.toNumber, row.sourceKey, 'TO-');
+  const doNumber = formatReportAllFieldNumber(row.doNumber, row.sourceKey, 'DO-');
+  const tiNumber = formatReportAllFieldNumber(row.tiNumber, row.sourceKey, 'TI-');
+  const toReturNumber = formatReportAllFieldNumber(row.toReturNumber, row.sourceKey, 'TO-');
+  const tiReturNumber = formatReportAllFieldNumber(row.tiReturNumber, row.sourceKey, 'TI-');
+  const poGps =
+    row.sourceKey === 'intercompany'
+      ? formatReportAllFieldNumber(row.poGps, row.sourceKey, 'PO-')
+      : row.poGps;
+  const grpoGps =
+    row.sourceKey === 'intercompany'
+      ? formatReportAllFieldNumber(row.grpoGps, row.sourceKey, 'GR-')
+      : row.grpoGps;
+  const toOrDoNumber = toNumber || doNumber;
+  return {
+    ...row,
+    summaryDocNumber: docNumber,
+    docNumber,
+    toNumber,
+    doNumber,
+    tiNumber,
+    toReturNumber,
+    tiReturNumber,
+    poGps,
+    grpoGps,
+    toOrDoNumber,
+    doSectionToOrDoNumber: toOrDoNumber,
+  };
+}
+
+const REPORT_ALL_AUTO_NUMBER_KEYS: Array<keyof ReportAllRecord> = [
+  'summaryDocNumber',
+  'docNumber',
+  'toOrDoNumber',
+  'doSectionToOrDoNumber',
+  'doNumber',
+  'toNumber',
+  'tiNumber',
+  'toReturNumber',
+  'tiReturNumber',
+  'poGps',
+  'grpoGps',
+];
+
+function copyReportAllAutoNumbers(target: ReportAllRecord, source: ReportAllRecord): ReportAllRecord {
+  const next = { ...target };
+  for (const key of REPORT_ALL_AUTO_NUMBER_KEYS) {
+    (next as unknown as Record<string, unknown>)[key] = source[key];
+  }
+  return next;
 }
 
 const YUNA_SIA_REGULLAR_WH = 'YUNA SIA REGULLAR';
@@ -1787,7 +1855,7 @@ export function buildReportAllRows(
     }
   }
 
-  const builtRows = reconcileDuplicateDocRows(rows);
+  const builtRows = reconcileDuplicateDocRows(rows).map(formatReportAllRowNumbers);
   cachedBuildDeps = {
     sourceKey,
     stores,
@@ -2108,7 +2176,15 @@ export function mapReportAllEditToSourcePatch(
   const normalizedRawValue =
     colKey === 'summaryDocNumber' || colKey === 'docNumber'
       ? stripReportAllNumberAffix(rawValue, sourceKey, 'doc')
-      : colKey === 'toOrDoNumber' || colKey === 'doSectionToOrDoNumber'
+      : colKey === 'toOrDoNumber' ||
+          colKey === 'doSectionToOrDoNumber' ||
+          colKey === 'toNumber' ||
+          colKey === 'doNumber' ||
+          colKey === 'tiNumber' ||
+          colKey === 'toReturNumber' ||
+          colKey === 'tiReturNumber' ||
+          colKey === 'poGps' ||
+          colKey === 'grpoGps'
         ? stripReportAllNumberAffix(rawValue, sourceKey, 'toDo')
         : rawValue;
 
@@ -2671,10 +2747,13 @@ export function applyManualToOrDoResolution(
     ).trim();
 
     if (!manualVal) {
-      return {
-        ...row,
-        ...EMPTY_TODO_DEPENDENT_FIELDS,
-      };
+      return copyReportAllAutoNumbers(
+        {
+          ...row,
+          ...EMPTY_TODO_DEPENDENT_FIELDS,
+        },
+        row
+      );
     }
 
     const lower = manualVal.toLowerCase();
@@ -2699,11 +2778,182 @@ export function applyManualToOrDoResolution(
     }
 
     return {
-      ...row,
-      ...EMPTY_TODO_DEPENDENT_FIELDS,
+      ...copyReportAllAutoNumbers(
+        {
+          ...row,
+          ...EMPTY_TODO_DEPENDENT_FIELDS,
+        },
+        row
+      ),
       toOrDoNumber: manualVal,
       doSectionToOrDoNumber: manualVal,
     };
+  });
+}
+
+export const REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY = 'report_all_manual_summary_doc_v1';
+export const REPORT_ALL_MANUAL_TODO_STORAGE_KEY = 'report_all_manual_todo_number_v1';
+
+export type ManualSummaryDocMap = Record<string, string>;
+
+const REMAINDER_ROW_SUFFIX = '::sisa-qty';
+
+export function manualSummaryDocValueForRow(
+  row: Pick<ReportAllRecord, 'id' | 'isRemainderRow'>,
+  manualMap: ManualSummaryDocMap
+): string {
+  const direct = (manualMap[row.id] ?? '').trim();
+  if (direct) return direct;
+  if (row.isRemainderRow && row.id.endsWith(REMAINDER_ROW_SUFFIX)) {
+    return (manualMap[row.id.slice(0, -REMAINDER_ROW_SUFFIX.length)] ?? '').trim();
+  }
+  return '';
+}
+
+export function blankReportAllDisplayRow(row: ReportAllRecord): ReportAllRecord {
+  return {
+    ...makeEmptyReportAllRow(
+      row.rowNo,
+      row.sourceKey,
+      '',
+      row.sourceRecordId,
+      row.updatedAt || '',
+      row.matchedSourceKeys
+    ),
+    id: row.id,
+    linkedOperationalKey: row.linkedOperationalKey,
+    linkedOperationalRecordId: row.linkedOperationalRecordId,
+    isRemainderRow: row.isRemainderRow,
+  };
+}
+
+function revealReportAllDisplayRow(
+  row: ReportAllRecord,
+  matched: ReportAllRecord,
+  manualVal: string
+): ReportAllRecord {
+  const source = row.isRemainderRow ? row : matched;
+  return {
+    ...source,
+    id: row.id,
+    rowNo: row.rowNo,
+    sourceKey: row.sourceKey,
+    sourceRecordId: row.sourceRecordId,
+    linkedOperationalKey: row.linkedOperationalKey,
+    linkedOperationalRecordId: row.linkedOperationalRecordId,
+    matchedSourceKeys: row.matchedSourceKeys,
+    isRemainderRow: row.isRemainderRow,
+    summaryDocNumber: manualVal,
+  };
+}
+
+function rowMatchesManualSummaryDoc(row: ReportAllRecord, manualVal: string): boolean {
+  const lower = manualVal.toLowerCase();
+  const norm = normalizeManualSummaryDocKey(manualVal);
+  return Boolean(
+    (row.summaryDocNumber &&
+      (row.summaryDocNumber.trim().toLowerCase() === lower ||
+        normalizeManualSummaryDocKey(row.summaryDocNumber) === norm)) ||
+      (row.docNumber &&
+        (row.docNumber.trim().toLowerCase() === lower ||
+          normalizeManualSummaryDocKey(row.docNumber) === norm))
+  );
+}
+
+export function normalizeManualSummaryDocKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const stripped = trimmed
+    .replace(/^(?:ITR|SO)-/i, '')
+    .replace(/-(?:YW|GW|In|Y|G)$/i, '')
+    .trim();
+  return (stripped || trimmed).toLowerCase();
+}
+
+export function loadManualSummaryDocMap(): ManualSummaryDocMap {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function loadManualToOrDoMap(): Record<string, ManualToOrDoOverride> {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(REPORT_ALL_MANUAL_TODO_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Report All shows no template values until
+ * `SO YUNA / ITR Number / SO Number / SO GPS` is filled manually.
+ * A matching number then reveals that document. Other columns stay blank
+ * when the typed number does not match a source row.
+ */
+export function applyManualSummaryDocResolution(
+  baseRows: ReportAllRecord[],
+  manualMap: ManualSummaryDocMap
+): ReportAllRecord[] {
+  const byExact = new Map<string, ReportAllRecord>();
+  const byNorm = new Map<string, ReportAllRecord>();
+
+  for (let i = 0; i < baseRows.length; i += 1) {
+    const row = baseRows[i];
+    if (row.isRemainderRow) continue;
+    const candidates = [row.summaryDocNumber, row.docNumber];
+    for (let c = 0; c < candidates.length; c += 1) {
+      const raw = (candidates[c] || '').trim();
+      if (!raw) continue;
+      const lower = raw.toLowerCase();
+      if (!byExact.has(lower)) byExact.set(lower, row);
+      const norm = normalizeManualSummaryDocKey(raw);
+      if (norm && !byNorm.has(norm)) byNorm.set(norm, row);
+    }
+  }
+
+  return baseRows.map((row) => {
+    const manualVal = manualSummaryDocValueForRow(row, manualMap);
+    const blank = copyReportAllAutoNumbers(blankReportAllDisplayRow(row), row);
+    if (!manualVal) return blank;
+
+    const selfMatches = rowMatchesManualSummaryDoc(row, manualVal);
+    const lower = manualVal.toLowerCase();
+    const norm = normalizeManualSummaryDocKey(manualVal);
+    const matched = selfMatches
+      ? row
+      : byExact.get(lower) ?? (norm ? byNorm.get(norm) : undefined);
+
+    if (!matched) {
+      return { ...blank, summaryDocNumber: manualVal };
+    }
+    if (row.isRemainderRow && !selfMatches) {
+      return { ...blank, summaryDocNumber: manualVal };
+    }
+    return revealReportAllDisplayRow(row, matched, row.summaryDocNumber || manualVal);
+  });
+}
+
+export function applyReportAllDisplayResolution(
+  baseRows: ReportAllRecord[],
+  summaryMap: ManualSummaryDocMap = loadManualSummaryDocMap(),
+  todoMap: Record<string, ManualToOrDoOverride> = loadManualToOrDoMap()
+): ReportAllRecord[] {
+  const summaryResolved = applyManualSummaryDocResolution(baseRows, summaryMap);
+  const todoResolved = applyManualToOrDoResolution(summaryResolved, todoMap);
+  return todoResolved.map((row, index) => {
+    const base = baseRows[index];
+    if (manualSummaryDocValueForRow(base, summaryMap)) return row;
+    return copyReportAllAutoNumbers(blankReportAllDisplayRow(base), base);
   });
 }
 

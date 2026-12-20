@@ -20,6 +20,7 @@ import {
   matchesCompiledColumnFilter,
   parseDateToSortKey,
 } from './dateFilter';
+import { stripKnownNumberAffixes } from './templateNumberFormat';
 
 export const ID_NUMERIC_COLLATOR = new Intl.Collator('id', { numeric: true });
 
@@ -395,6 +396,7 @@ export function filterAndSortGeneric<T extends Record<string, unknown>>(
   criteria: GenericFilterCriteria<T>
 ): T[] {
   const q = (criteria.search ?? '').trim().toLowerCase();
+  const qCore = stripKnownNumberAffixes(q).toLowerCase();
   const keys = criteria.searchKeys;
   const searchHaystacks = q.length > 0 && keys ? getSearchHaystacks(records, keys) : null;
   const compiledFilters = compileColumnFilters(
@@ -443,12 +445,19 @@ export function filterAndSortGeneric<T extends Record<string, unknown>>(
 
       if (hasSearch) {
         if (searchHaystacks && keys) {
-          if (!searchHaystacks[i].includes(q)) continue;
+          const hay = searchHaystacks[i];
+          const matched = hay.includes(q) || (qCore.length > 0 && qCore !== q && hay.includes(qCore));
+          if (!matched) continue;
           // Exact per-field check keeps a query from matching across two neighboring columns.
           if (q.includes(SEARCH_FIELD_SEP) && !rowMatchesSearchKeys(row, keys, q)) continue;
         } else {
           const targetKeys = keys ?? (Object.keys(row) as Array<keyof T & string>);
-          if (!rowMatchesSearchKeys(row, targetKeys, q)) continue;
+          if (
+            !rowMatchesSearchKeys(row, targetKeys, q) &&
+            !(qCore.length > 0 && qCore !== q && rowMatchesSearchKeys(row, targetKeys, qCore))
+          ) {
+            continue;
+          }
         }
       }
 
@@ -655,7 +664,8 @@ export function formatGridSelectionToTsv<T extends { id: string } & Record<strin
   visibleRows: T[],
   columns: GenericColumnDef<T>[],
   anchor: CellCoord<keyof T & string> | null,
-  focus: CellCoord<keyof T & string> | null
+  focus: CellCoord<keyof T & string> | null,
+  formatCell?: (col: GenericColumnDef<T>, raw: unknown) => string
 ): string {
   if (!anchor || !focus) return '';
 
@@ -687,7 +697,8 @@ export function formatGridSelectionToTsv<T extends { id: string } & Record<strin
         const num = Number(raw ?? 0);
         cells.push(num === 0 ? '' : String(raw ?? ''));
       } else {
-        cells.push(String(raw ?? '').replace(/\t/g, ' ').replace(/\r?\n/g, ' '));
+        const text = formatCell ? formatCell(col, raw) : String(raw ?? '');
+        cells.push(text.replace(/\t/g, ' ').replace(/\r?\n/g, ' '));
       }
     }
     lines.push(cells.join('\t'));

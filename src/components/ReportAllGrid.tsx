@@ -15,9 +15,14 @@ import {
   ID_NUMERIC_COLLATOR,
 } from '../utils/transferLogic';
 import {
-  applyManualToOrDoResolution,
+  applyReportAllDisplayResolution,
   buildReportAllRows,
   filterReportAllOpenRows,
+  loadManualSummaryDocMap,
+  loadManualToOrDoMap,
+  manualSummaryDocValueForRow,
+  REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY,
+  REPORT_ALL_MANUAL_TODO_STORAGE_KEY,
   mapReportAllEditToSourcePatch,
   parseReportAllRowId,
   REPORT_ALL_COLUMNS,
@@ -143,7 +148,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof ReportAllRecord & string, ColumnFilterValue>>
   >({});
-  const [sortPreset, setSortPreset] = useState<ReportAllSortPreset>('latest-date-number');
+  const [sortPreset, setSortPreset] = useState<ReportAllSortPreset>('latest-number');
   const [sortBy, setSortBy] = useState<(keyof ReportAllRecord & string) | 'rowNo' | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -184,19 +189,8 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     ]
   );
 
-  const [manualToOrDoMap, setManualToOrDoMap] = useState<
-    Record<string, { toOrDoNumber?: string; doSectionToOrDoNumber?: string }>
-  >(() => {
-    if (typeof window === 'undefined') return {};
-    try {
-      const raw = window.localStorage.getItem('report_all_manual_todo_number_v1');
-      if (!raw) return {};
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
-  });
+  const [manualToOrDoMap, setManualToOrDoMap] = useState(() => loadManualToOrDoMap());
+  const [manualSummaryDocMap, setManualSummaryDocMap] = useState(() => loadManualSummaryDocMap());
 
   const persistManualToOrDoMap = useCallback(
     (
@@ -208,7 +202,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         const next = updater(prev);
         try {
           if (typeof window !== 'undefined') {
-            window.localStorage.setItem('report_all_manual_todo_number_v1', JSON.stringify(next));
+            window.localStorage.setItem(REPORT_ALL_MANUAL_TODO_STORAGE_KEY, JSON.stringify(next));
           }
         } catch {
           // Ignore storage quota / restricted iframe errors
@@ -224,14 +218,34 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     [state, selectedSources]
   );
 
-  const resolvedRows = useMemo(
-    () => applyManualToOrDoResolution(baseRows, manualToOrDoMap),
-    [baseRows, manualToOrDoMap]
+  const persistManualSummaryDocMap = useCallback(
+    (updater: (prev: Record<string, string>) => Record<string, string>) => {
+      setManualSummaryDocMap((prev) => {
+        const next = updater(prev);
+        try {
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem(
+              REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY,
+              JSON.stringify(next)
+            );
+          }
+        } catch {
+          // Ignore storage quota / restricted iframe errors
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const scopedBaseRows = useMemo(
+    () => (lockedStatus === 'Open' ? filterReportAllOpenRows(baseRows) : baseRows),
+    [baseRows, lockedStatus]
   );
 
   const allRows = useMemo(
-    () => (lockedStatus === 'Open' ? filterReportAllOpenRows(resolvedRows) : resolvedRows),
-    [lockedStatus, resolvedRows]
+    () => applyReportAllDisplayResolution(scopedBaseRows, manualSummaryDocMap, manualToOrDoMap),
+    [scopedBaseRows, manualSummaryDocMap, manualToOrDoMap]
   );
 
   const rowById = useMemo(() => {
@@ -245,8 +259,8 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   const { uniqueBrands, uniqueStatuses } = useMemo(() => {
     const brands = new Set<string>();
     const statuses = new Set<string>();
-    for (let i = 0; i < allRows.length; i++) {
-      const r = allRows[i];
+    for (let i = 0; i < scopedBaseRows.length; i++) {
+      const r = scopedBaseRows[i];
       if (r.brand) brands.add(r.brand);
       if (r.docStatus) statuses.add(r.docStatus);
     }
@@ -254,16 +268,16 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       uniqueBrands: Array.from(brands).sort(ID_NUMERIC_COLLATOR.compare),
       uniqueStatuses: Array.from(statuses).sort(ID_NUMERIC_COLLATOR.compare),
     };
-  }, [allRows]);
+  }, [scopedBaseRows]);
 
-  const orderedRows = useMemo(
-    () => sortReportAllRows(allRows, sortPreset),
-    [allRows, sortPreset]
+  const orderedBaseRows = useMemo(
+    () => sortReportAllRows(scopedBaseRows, sortPreset),
+    [scopedBaseRows, sortPreset]
   );
 
-  const filteredRows = useMemo(
+  const filteredBaseRows = useMemo(
     () =>
-      filterAndSortGeneric(orderedRows as unknown as Array<Record<string, unknown>>, {
+      filterAndSortGeneric(orderedBaseRows as unknown as Array<Record<string, unknown>>, {
         search: deferredSearch,
         searchKeys: REPORT_ALL_SEARCH_KEYS,
         columnFilters: columnFilters as Partial<Record<string, ColumnFilterValue>>,
@@ -279,7 +293,21 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
                 return true;
               },
       }) as unknown as ReportAllRecord[],
-    [orderedRows, deferredSearch, brandFilter, statusFilter, columnFilters, sortBy, sortDir]
+    [orderedBaseRows, deferredSearch, brandFilter, statusFilter, columnFilters, sortBy, sortDir]
+  );
+
+  const filteredRows = useMemo(
+    () => applyReportAllDisplayResolution(filteredBaseRows, manualSummaryDocMap, manualToOrDoMap),
+    [filteredBaseRows, manualSummaryDocMap, manualToOrDoMap]
+  );
+
+  const isSummaryDocFilled = useCallback(
+    (rowId: string) => {
+      const row = rowById.get(rowId);
+      if (!row) return Boolean((manualSummaryDocMap[rowId] ?? '').trim());
+      return Boolean(manualSummaryDocValueForRow(row, manualSummaryDocMap));
+    },
+    [rowById, manualSummaryDocMap]
   );
 
   const handleSortChange = useCallback((colKey: (keyof ReportAllRecord & string) | 'rowNo') => {
@@ -368,6 +396,19 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         );
         return;
       }
+      if (colKey === 'summaryDocNumber') {
+        persistManualSummaryDocMap((prev) => ({
+          ...prev,
+          [rowId]: value,
+        }));
+        return;
+      }
+      if (!isSummaryDocFilled(rowId)) {
+        onNotify(
+          'Isi kolom SO YUNA / ITR Number / SO Number / SO GPS secara manual dulu agar data baris ini muncul.'
+        );
+        return;
+      }
       if (colKey === 'toOrDoNumber' || colKey === 'doSectionToOrDoNumber') {
         persistManualToOrDoMap((prev) => ({
           ...prev,
@@ -421,7 +462,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       }
       await Promise.all(tasks);
     },
-    [rowById, dispatchSingleWriteBack, onNotify, persistManualToOrDoMap]
+    [rowById, dispatchSingleWriteBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled]
   );
 
   const handleBulkUpdateCells = useCallback(
@@ -437,6 +478,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         colKey: 'toOrDoNumber' | 'doSectionToOrDoNumber';
         value: string;
       }> = [];
+      const manualSummaryUpdates: Array<{ rowId: string; value: string }> = [];
       let skipped = 0;
 
       const pushToBucket = (
@@ -453,6 +495,14 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       for (const u of updates) {
         const row = rowById.get(u.rowId);
         if (row?.isRemainderRow) {
+          skipped++;
+          continue;
+        }
+        if (u.colKey === 'summaryDocNumber') {
+          manualSummaryUpdates.push({ rowId: u.rowId, value: u.value });
+          continue;
+        }
+        if (!isSummaryDocFilled(u.rowId)) {
           skipped++;
           continue;
         }
@@ -491,6 +541,16 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
             linkedMapped.value
           );
         }
+      }
+
+      if (manualSummaryUpdates.length > 0) {
+        persistManualSummaryDocMap((prev) => {
+          const next = { ...prev };
+          for (const mu of manualSummaryUpdates) {
+            next[mu.rowId] = mu.value;
+          }
+          return next;
+        });
       }
 
       if (manualUpdates.length > 0) {
@@ -549,14 +609,19 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         );
       }
     },
-    [rowById, writeBack, onNotify]
+    [rowById, writeBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled]
   );
 
   const handleBulkDeleteRows = useCallback(
     async (ids: string[]) => {
       const buckets = new Map<ReportAllSourceKey, string[]>();
+      let blocked = 0;
       for (const id of ids) {
         if (rowById.get(id)?.isRemainderRow) continue;
+        if (!isSummaryDocFilled(id)) {
+          blocked++;
+          continue;
+        }
         const parsed = parseReportAllRowId(id);
         if (!parsed) continue;
         const list = buckets.get(parsed.sourceKey) ?? [];
@@ -598,8 +663,13 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         }
       }
       await Promise.all(tasks);
+      if (blocked > 0 && tasks.length === 0) {
+        onNotify(
+          'Isi kolom SO YUNA / ITR Number / SO Number / SO GPS secara manual dulu sebelum menghapus baris.'
+        );
+      }
     },
-    [writeBack]
+    [writeBack, rowById, isSummaryDocFilled, onNotify]
   );
 
   const handleExportExcel = async () => {
@@ -646,7 +716,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     setSearch('');
     setColumnFilters({});
     setSortBy(null);
-    setSortPreset('latest-date-number');
+    setSortPreset('latest-number');
     onRefresh();
   }, [lockedStatus, onRefresh]);
 
@@ -813,8 +883,8 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
             data-testid="report-all-sort-preset"
             className="saas-input w-full sm:w-auto h-8 px-2.5 text-[12.5px] rounded-md min-w-[178px] font-medium text-neutral-800"
           >
-            <option value="latest-date-number">Terbaru (Tanggal &amp; Number)</option>
             <option value="latest-number">Number Terbaru (Tertinggi)</option>
+            <option value="latest-date-number">Terbaru (Tanggal &amp; Number)</option>
             <option value="latest-date">Tanggal Terbaru</option>
             <option value="original">Urutan Asli Template</option>
             {sortBy && <option value="__custom__">Urutan Kolom Manual</option>}

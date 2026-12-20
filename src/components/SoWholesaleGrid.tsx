@@ -74,8 +74,8 @@ export const SoWholesaleGrid = React.memo(function SoWholesaleGrid({
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof SoWholesaleRecord & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof SoWholesaleRecord & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<(keyof SoWholesaleRecord & string) | 'rowNo' | null>('soNumber');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 

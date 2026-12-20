@@ -81,8 +81,8 @@ export const ItrTOutTInReportGrid = React.memo(function ItrTOutTInReportGrid({
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof ITRReportRecord & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof ITRReportRecord & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<(keyof ITRReportRecord & string) | 'rowNo' | null>('itrNumber');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 

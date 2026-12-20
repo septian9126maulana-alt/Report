@@ -113,8 +113,8 @@ export const PoReportGrid = React.memo(function PoReportGrid({
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof PoReportRecord & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof PoReportRecord & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<(keyof PoReportRecord & string) | 'rowNo' | null>('soYuna');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [syncingItr, setSyncingItr] = useState(false);

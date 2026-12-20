@@ -31,6 +31,10 @@ import {
   parseDelimitedText,
 } from '../utils/transferLogic';
 import { isDuplicateDocColumn } from '../utils/reportAllExcelExport';
+import {
+  formatGridNumberDisplay,
+  persistGridNumberValue,
+} from '../utils/templateNumberFormat';
 import { useManualEdit } from '../contexts/ManualEditContext';
 import { ColumnFilterButton } from './ColumnFilterButton';
 
@@ -308,6 +312,7 @@ function findColumnWindow(
 
 interface GridRowProps<T extends { id: string } & Record<string, unknown>> {
   rec: T;
+  title: string;
   rowIdx: number;
   displayRowNo: number;
   rowChecked: boolean;
@@ -341,6 +346,7 @@ interface GridRowProps<T extends { id: string } & Record<string, unknown>> {
 
 function GridRowInner<T extends { id: string } & Record<string, unknown>>({
   rec,
+  title,
   rowIdx,
   displayRowNo,
   rowChecked,
@@ -413,6 +419,7 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
           displayVal = Number(rawValue) === 0 ? '' : String(rawValue ?? '');
         } else {
           displayVal = rawValue == null ? '' : String(rawValue);
+          displayVal = formatGridNumberDisplay(displayVal, col.label, title);
         }
 
         const isDocLink = Boolean(onClickDocLink && docLinkColKey === col.key && displayVal);
@@ -445,7 +452,7 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
             {isEditing ? (
               <InlineCellEditor
                 colType={col.type}
-                initialValue={editInitialValue !== undefined ? editInitialValue : String(rawValue ?? '')}
+                initialValue={editInitialValue !== undefined ? editInitialValue : displayVal}
                 editMode={editMode}
                 onCommit={(nextVal, applyBlock, navKey) =>
                   onCommitEdit(rec.id, col.key, nextVal, applyBlock, navKey)
@@ -904,7 +911,8 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
       for (let i = 0; i < allRows.length; i += 1) {
         const raw = allRows[i][colKey];
         if (raw == null || raw === '') continue;
-        const norm = String(raw).trim().toUpperCase();
+        const shown = formatGridNumberDisplay(String(raw), targetCols[c].label, title);
+        const norm = shown.trim().toUpperCase();
         if (!norm) continue;
         if (seen.has(norm)) {
           dups.add(norm);
@@ -917,7 +925,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
       }
     }
     return map;
-  }, [allRows, visibleColumns]);
+  }, [allRows, visibleColumns, title]);
 
   const handleAddBlankRow = useCallback(async () => {
     if (!onAppendRowsFromPaste || addingRow) return;
@@ -1442,7 +1450,11 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
           for (let r = bounds.minRow; r <= bounds.maxRow; r += 1) {
             const targetRowId = rows[r].id;
             for (let c = bounds.minCol; c <= bounds.maxCol; c += 1) {
-              updates.push({ rowId: targetRowId, colKey: cols[c].key, value: nextVal });
+              updates.push({
+                rowId: targetRowId,
+                colKey: cols[c].key,
+                value: persistGridNumberValue(nextVal, cols[c].label, title),
+              });
             }
           }
           await onBulkUpdateCells(updates);
@@ -1456,10 +1468,12 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
         visibleRowsRef.current.find((r) => r.id === rowId) ??
         allRowsRef.current.find((r) => r.id === rowId);
       if (!targetRow) return;
-      if (String(targetRow[colKey] ?? '') === nextVal) return;
-      await onUpdateCell(rowId, colKey as keyof T & string, nextVal);
+      const col = visibleColumnsRef.current.find((c) => c.key === colKey);
+      const storedVal = col ? persistGridNumberValue(nextVal, col.label, title) : nextVal;
+      if (String(targetRow[colKey] ?? '') === storedVal) return;
+      await onUpdateCell(rowId, colKey as keyof T & string, storedVal);
     },
-    [moveSelectionByNavKey, onBulkUpdateCells, onUpdateCell, refocusGrid]
+    [moveSelectionByNavKey, onBulkUpdateCells, onUpdateCell, refocusGrid, title]
   );
 
   const handleTbodyMouseDown = useCallback((e: React.MouseEvent<HTMLTableSectionElement>) => {
@@ -1527,7 +1541,11 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
       for (let r = selectionBounds.minRow; r <= selectionBounds.maxRow; r += 1) {
         const rowId = visibleRows[r].id;
         for (let c = selectionBounds.minCol; c <= selectionBounds.maxCol; c += 1) {
-          updates.push({ rowId, colKey: visibleColumns[c].key, value: valueToApply });
+          updates.push({
+            rowId,
+            colKey: visibleColumns[c].key,
+            value: persistGridNumberValue(valueToApply, visibleColumns[c].label, title),
+          });
         }
       }
       await onBulkUpdateCells(updates);
@@ -1546,7 +1564,13 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
     if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
     if (!anchorCell || !focusCell || !selectionBounds) return;
 
-    const tsv = formatGridSelectionToTsv(visibleRows, visibleColumns, anchorCell, focusCell);
+    const tsv = formatGridSelectionToTsv(
+      visibleRows,
+      visibleColumns,
+      anchorCell,
+      focusCell,
+      (col, raw) => formatGridNumberDisplay(raw == null ? '' : String(raw), col.label, title)
+    );
     if (tsv === '') return;
 
     e.preventDefault();
@@ -1582,7 +1606,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
         for (let cOffset = 0; cOffset < rowCells.length; cOffset += 1) {
           const targetCol = visibleColumns[startColIdx + cOffset];
           if (!targetCol || targetCol.editable === false) continue;
-          cellMap[targetCol.key] = rowCells[cOffset];
+          cellMap[targetCol.key] = persistGridNumberValue(rowCells[cOffset], targetCol.label, title);
         }
         return cellMap;
       });
@@ -1613,7 +1637,11 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
       for (let r = selectionBounds.minRow; r <= selectionBounds.maxRow; r += 1) {
         const rId = visibleRows[r].id;
         for (let c = selectionBounds.minCol; c <= selectionBounds.maxCol; c += 1) {
-          updates.push({ rowId: rId, colKey: visibleColumns[c].key, value: singleVal });
+          updates.push({
+            rowId: rId,
+            colKey: visibleColumns[c].key,
+            value: persistGridNumberValue(singleVal, visibleColumns[c].label, title),
+          });
         }
       }
     } else {
@@ -1624,14 +1652,18 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
           for (let cOffset = 0; cOffset < rowCells.length; cOffset += 1) {
             const targetCol = visibleColumns[startColIdx + cOffset];
             if (!targetCol || targetCol.editable === false) continue;
-            updates.push({ rowId: targetRow.id, colKey: targetCol.key, value: rowCells[cOffset] });
+            updates.push({
+              rowId: targetRow.id,
+              colKey: targetCol.key,
+              value: persistGridNumberValue(rowCells[cOffset], targetCol.label, title),
+            });
           }
         } else if (onAppendRowsFromPaste) {
           const cellMap: Record<string, string> = {};
           for (let cOffset = 0; cOffset < rowCells.length; cOffset += 1) {
             const targetCol = visibleColumns[startColIdx + cOffset];
             if (!targetCol || targetCol.editable === false) continue;
-            cellMap[targetCol.key] = rowCells[cOffset];
+            cellMap[targetCol.key] = persistGridNumberValue(rowCells[cOffset], targetCol.label, title);
           }
           overflowRowsCells.push(cellMap);
         }
@@ -2358,6 +2390,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                     <MemoGridRow
                       key={rec.id}
                       rec={rec}
+                      title={title}
                       rowIdx={idx}
                       displayRowNo={pagination.startIndex + idx}
                       rowChecked={selectedRowIds.has(rec.id)}

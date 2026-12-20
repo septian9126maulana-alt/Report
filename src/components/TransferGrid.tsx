@@ -123,8 +123,8 @@ export const TransferGrid = React.memo(function TransferGrid({
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof ITRRecord & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof ITRRecord & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<(keyof ITRRecord & string) | 'rowNo' | null>('itrNumber');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [syncingTo, setSyncingTo] = useState(false);

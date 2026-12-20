@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, Search, Truck, X } from 'lucide-react';
 import type { ITRRecord } from '../types/transfer';
-import { computeNextCellPosition, paginateRecords } from '../utils/transferLogic';
+import { computeNextCellPosition, ID_NUMERIC_COLLATOR, paginateRecords } from '../utils/transferLogic';
 
 interface ReportTabsViewProps {
   tab: 'sj-keluar' | 'sj-masuk';
@@ -33,10 +33,18 @@ export const ReportTabsView = React.memo(function ReportTabsView({
   }, [tab]);
 
   const baseRows = useMemo(() => {
-    if (tab === 'sj-keluar') {
-      return itrRecords.filter((r) => r.toNumber || r.status === 'Open' || r.status === 'TIn');
-    }
-    return itrRecords.filter((r) => r.status === 'TIn' || r.status === 'Closed' || r.tInNumber);
+    const filtered =
+      tab === 'sj-keluar'
+        ? itrRecords.filter((r) => r.toNumber || r.status === 'Open' || r.status === 'TIn')
+        : itrRecords.filter((r) => r.status === 'TIn' || r.status === 'Closed' || r.tInNumber);
+    return filtered.slice().sort((a, b) => {
+      const as = a.itrNumber || '';
+      const bs = b.itrNumber || '';
+      if (as === bs) return 0;
+      if (as === '') return 1;
+      if (bs === '') return -1;
+      return ID_NUMERIC_COLLATOR.compare(bs, as);
+    });
   }, [tab, itrRecords]);
 
   const activeRows = useMemo(() => {

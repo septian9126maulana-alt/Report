@@ -2,6 +2,7 @@ import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Columns3, Download, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import type { CustomColumnType, CustomTableDef, CustomTableRow } from '../types/customization';
 import type { ColumnFilterValue, GenericColumnDef } from '../types/transfer';
+import { numberColumnPrefix } from '../utils/templateNumberFormat';
 import { filterAndSortGeneric } from '../utils/transferLogic';
 import { downloadStyledTableExcel } from '../utils/reportAllExcelExport';
 import { useManualEdit } from '../contexts/ManualEditContext';
@@ -11,6 +12,19 @@ import { GenericImportModal } from './GenericImportModal';
 interface CustomTableGridProps {
   table: CustomTableDef;
   onNotify: (msg: string) => void;
+}
+
+function defaultNewestNumberSortKey(table: CustomTableDef): (keyof CustomTableRow & string) | null {
+  for (const col of table.columns) {
+    if (numberColumnPrefix(col.label, table.label)) return col.key;
+  }
+  for (const col of table.columns) {
+    const label = col.label.trim().toUpperCase();
+    if (label.includes('NUMBER') || label.includes('NOMOR') || label === 'DOCUMENT NUMBER') {
+      return col.key;
+    }
+  }
+  return null;
 }
 
 export function CustomTableGrid({ table, onNotify }: CustomTableGridProps) {
@@ -31,8 +45,9 @@ export function CustomTableGrid({ table, onNotify }: CustomTableGridProps) {
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof CustomTableRow & string, ColumnFilterValue>>
   >({});
-  const [sortBy, setSortBy] = useState<(keyof CustomTableRow & string) | 'rowNo' | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const defaultSortKey = defaultNewestNumberSortKey(table);
+  const [sortBy, setSortBy] = useState<(keyof CustomTableRow & string) | 'rowNo' | null>(defaultSortKey);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(defaultSortKey ? 'desc' : 'asc');
   const [importOpen, setImportOpen] = useState(false);
   const [addColOpen, setAddColOpen] = useState(false);
   const [newColLabel, setNewColLabel] = useState('');
