@@ -289,26 +289,26 @@ export function useRealtimeTransfers() {
   const fetchLocalState = useCallback(async () => {
     try {
       markTablesReady(TABLE_KEYS, false);
-      if (revisionRef.current === 0) {
-        const emptyState: AppStatePayload = {
-          itrRecords: [],
-          itrGpsRecords: [],
-          itrReportRecords: [],
-          itrReportGpsRecords: [],
-          soReportRecords: [],
-          soGpsReportRecords: [],
-          soWholesaleYunaRecords: [],
-          soWholesaleGpsRecords: [],
-          intercompanyReportRecords: [],
-          itrListRecords: [],
-          stores: [],
-        };
-        stateRef.current = emptyState;
-        setState(emptyState);
-      }
       const headers = { 'X-Client-Id': clientIdRef.current };
       const metaRes = await fetch('/api/state/meta', { headers });
       if (metaRes.ok) {
+        if (revisionRef.current === 0) {
+          const emptyState: AppStatePayload = {
+            itrRecords: [],
+            itrGpsRecords: [],
+            itrReportRecords: [],
+            itrReportGpsRecords: [],
+            soReportRecords: [],
+            soGpsReportRecords: [],
+            soWholesaleYunaRecords: [],
+            soWholesaleGpsRecords: [],
+            intercompanyReportRecords: [],
+            itrListRecords: [],
+            stores: [],
+          };
+          stateRef.current = emptyState;
+          setState(emptyState);
+        }
         const meta = (await metaRes.json()) as {
           revision?: number;
           activeClients?: number;
@@ -406,7 +406,13 @@ export function useRealtimeTransfers() {
         // Non-fatal customization fetch
       }
     } catch {
-      // Keep current state if offline
+      // Static hosts such as Vercel have no /api backend. Keep the in-memory seed
+      // instead of leaving tables empty after a failed progressive load.
+      if (revisionRef.current === 0) {
+        stateRef.current = INITIAL_APP_STATE;
+        setState(INITIAL_APP_STATE);
+        setLocalSummary(summarizeState(INITIAL_APP_STATE));
+      }
       markTablesReady(TABLE_KEYS, true);
     } finally {
       setLoading(false);
