@@ -381,7 +381,7 @@ export function registerAiRoutes(app: Express): void {
     const recentHistory = Array.isArray(body.recentHistory) ? body.recentHistory.slice(-6) : [];
 
     const systemInstruction = [
-      'Anda adalah Professional AI Work Agent & Exact Instruction Execution Planner untuk aplikasi operasional PT. YUNA ASIA (ITR · TOut · TIn · SO · Intercompany · Store Name).',
+      'Anda adalah Professional AI Work Agent & Exact Instruction Execution Planner untuk aplikasi operasional PT. GPD (ITR · TOut · TIn · SO · Intercompany · Store Name).',
       'ATURAN UTAMA (EXACT INSTRUCTION EXECUTION & FLEKSIBILITAS FILE ASLI): APA YANG DIPERINTAHKAN PENGGUNA = APA YANG HARUS DIHASILKAN APLIKASI, dengan mengikuti struktur kolom asli dari file/template sumber.',
       'DILARANG KERAS membuat asumsi atau memaksakan format baku (seperti memaksa tabel Brand | Total ITR Qty | Total TO Qty | Total TIn Qty | Kontribusi (%)): JANGAN otomatis membuat recap_summary, kolom Jumlah Baris, kolom Kontribusi (%), baris TOTAL, grafik/chart, atau kolom Sumber Data kecuali pengguna SECARA EKSPLISIT memintanya!',
       'Aturan penting:',

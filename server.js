@@ -2804,7 +2804,7 @@ function registerAiRoutes(app) {
     const memoryContext = body.memoryContext && typeof body.memoryContext === "object" ? body.memoryContext : null;
     const recentHistory = Array.isArray(body.recentHistory) ? body.recentHistory.slice(-6) : [];
     const systemInstruction = [
-      "Anda adalah Professional AI Work Agent & Exact Instruction Execution Planner untuk aplikasi operasional PT. YUNA ASIA (ITR \xB7 TOut \xB7 TIn \xB7 SO \xB7 Intercompany \xB7 Store Name).",
+      "Anda adalah Professional AI Work Agent & Exact Instruction Execution Planner untuk aplikasi operasional PT. GPD (ITR \xB7 TOut \xB7 TIn \xB7 SO \xB7 Intercompany \xB7 Store Name).",
       "ATURAN UTAMA (EXACT INSTRUCTION EXECUTION & FLEKSIBILITAS FILE ASLI): APA YANG DIPERINTAHKAN PENGGUNA = APA YANG HARUS DIHASILKAN APLIKASI, dengan mengikuti struktur kolom asli dari file/template sumber.",
       "DILARANG KERAS membuat asumsi atau memaksakan format baku (seperti memaksa tabel Brand | Total ITR Qty | Total TO Qty | Total TIn Qty | Kontribusi (%)): JANGAN otomatis membuat recap_summary, kolom Jumlah Baris, kolom Kontribusi (%), baris TOTAL, grafik/chart, atau kolom Sumber Data kecuali pengguna SECARA EKSPLISIT memintanya!",
       "Aturan penting:",
@@ -2904,7 +2904,7 @@ var DEFAULT_NAV_GROUPS_CONFIG = [
 ];
 function createDefaultAppCustomization() {
   return {
-    brandTitle: "PT. YUNA ASIA",
+    brandTitle: "PT. GPD",
     brandSubtitle: "ITR \xB7 TOut \xB7 TIn",
     groups: DEFAULT_NAV_GROUPS_CONFIG.map((g) => ({ ...g })),
     navOverrides: {},
@@ -2919,7 +2919,8 @@ function normalizeAppCustomization(raw) {
   const base = createDefaultAppCustomization();
   if (!raw || typeof raw !== "object") return base;
   const obj = raw;
-  const brandTitle = typeof obj.brandTitle === "string" && obj.brandTitle.trim() ? obj.brandTitle.trim().slice(0, 80) : base.brandTitle;
+  const rawBrandTitle = typeof obj.brandTitle === "string" && obj.brandTitle.trim() ? obj.brandTitle.trim().slice(0, 80) : base.brandTitle;
+  const brandTitle = rawBrandTitle === "PT. YUNA ASIA" || rawBrandTitle === "PT. GPS" ? "PT. GPD" : rawBrandTitle;
   const brandSubtitle = typeof obj.brandSubtitle === "string" ? obj.brandSubtitle.trim().slice(0, 100) : base.brandSubtitle;
   const rawGroups = Array.isArray(obj.groups) ? obj.groups : [];
   const seenGroupIds = /* @__PURE__ */ new Set();
@@ -5866,7 +5867,6 @@ data: ${JSON.stringify({
         server: {
           middlewareMode: true,
           allowedHosts: true,
-          hmr: hmrDisabled ? false : { server: httpServer },
           ws: hmrDisabled ? false : { server: httpServer }
         },
         appType: "spa"
