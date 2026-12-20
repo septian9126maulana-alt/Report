@@ -385,7 +385,7 @@ export function GenericImportModal<T extends Record<string, unknown>>({
           </div>
 
           {tab === 'file' ? (
-            <label className="flex flex-col items-center justify-center border border-dashed border-neutral-300 hover:border-neutral-400 rounded-lg p-9 bg-[#FCFCFD] hover:bg-neutral-50 cursor-pointer transition-colors">
+            <label className="flex flex-col items-center justify-center border border-dashed border-neutral-300 hover:border-neutral-400 rounded-lg p-9 bg-[var(--surface-panel)] hover:bg-neutral-50 cursor-pointer transition-colors">
               <div className="w-9 h-9 rounded-lg bg-white border border-neutral-200 flex items-center justify-center text-neutral-700 mb-3 shadow-2xs">
                 <Upload className="w-4 h-4" />
               </div>
@@ -576,7 +576,7 @@ export function GenericImportModal<T extends Record<string, unknown>>({
           )}
         </div>
 
-        <div className="px-6 py-3.5 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-3 bg-[#FCFCFD] shrink-0">
+        <div className="px-6 py-3.5 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-3 bg-[var(--surface-panel)] shrink-0">
           <label className="inline-flex items-center gap-2 text-[12px] font-medium text-neutral-700 cursor-pointer select-none">
             <input
               type="checkbox"

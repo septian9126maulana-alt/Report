@@ -310,7 +310,7 @@ export function CreateItrModal({
             </div>
           </div>
 
-          <div className="px-6 py-3.5 bg-[#FCFCFD] border-t border-neutral-200/80 flex items-center justify-end gap-2">
+          <div className="px-6 py-3.5 bg-[var(--surface-panel)] border-t border-neutral-200/80 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}

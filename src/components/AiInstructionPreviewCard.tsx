@@ -61,7 +61,7 @@ export const AiInstructionPreviewCard: React.FC<AiInstructionPreviewCardProps> =
       className={`rounded-xl border transition-colors overflow-hidden ${
         isPending
           ? 'border-indigo-200/95 bg-white shadow-xs'
-          : 'border-neutral-200/80 bg-[#FCFCFD] opacity-85'
+          : 'border-neutral-200/80 bg-[var(--surface-panel)] opacity-85'
       }`}
     >
       {/* Card Header */}
@@ -113,7 +113,7 @@ export const AiInstructionPreviewCard: React.FC<AiInstructionPreviewCardProps> =
               {preview.sources.map((src) => (
                 <span
                   key={src.id}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-neutral-200/90 bg-[#F8F9FB] text-[11.5px] text-neutral-800"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-neutral-200/90 bg-[var(--surface-subtle)] text-[11.5px] text-neutral-800"
                 >
                   {src.kind === 'uploaded' ? (
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -156,7 +156,7 @@ export const AiInstructionPreviewCard: React.FC<AiInstructionPreviewCardProps> =
         </div>
 
         {/* 4. Struktur Kolom atau Dokumen Hasil */}
-        <div className="p-2.5 rounded-lg bg-[#F8F9FB] border border-neutral-200/80 space-y-2">
+        <div className="p-2.5 rounded-lg bg-[var(--surface-subtle)] border border-neutral-200/80 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-neutral-800">
               {struct.kind === 'word' ? (
@@ -327,7 +327,7 @@ export const AiInstructionPreviewCard: React.FC<AiInstructionPreviewCardProps> =
 
       {/* Action Buttons (Requirement #2) */}
       {isPending && (
-        <div className="px-3.5 py-2.5 border-t border-neutral-200/80 bg-[#FCFCFD] space-y-2">
+        <div className="px-3.5 py-2.5 border-t border-neutral-200/80 bg-[var(--surface-panel)] space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

@@ -219,7 +219,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           )}
 
           {/* 1. Account Card */}
-          <div className="rounded-lg border border-neutral-200/80 bg-[#F7F8FA] px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="rounded-lg border border-neutral-200/80 bg-[var(--surface-sidebar)] px-4 py-3.5 flex items-center justify-between gap-3">
             {user ? (
               <>
                 <div className="min-w-0">
@@ -368,7 +368,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               </form>
 
               {/* 4. Sync Local Data to Cloud Card */}
-              <div className="rounded-lg border border-neutral-200/80 bg-[#F7F8FA] px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="rounded-lg border border-neutral-200/80 bg-[var(--surface-sidebar)] px-4 py-3.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-semibold text-neutral-800">
                     Sinkronkan data lokal ke cloud?
@@ -403,7 +403,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           )}
         </div>
 
-        <div className="px-6 py-3.5 bg-[#FCFCFD] border-t border-neutral-200/80 flex items-center justify-end">
+        <div className="px-6 py-3.5 bg-[var(--surface-panel)] border-t border-neutral-200/80 flex items-center justify-end">
           <button
             type="button"
             onClick={onClose}

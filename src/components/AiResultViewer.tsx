@@ -460,7 +460,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
       className="flex flex-col h-full bg-white min-w-0"
     >
       {/* Top Result Header */}
-      <div className="px-4 py-3 border-b border-neutral-200/80 bg-[#FCFCFD] shrink-0">
+      <div className="px-4 py-3 border-b border-neutral-200/80 bg-[var(--surface-panel)] shrink-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium">
@@ -919,7 +919,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
               <form
                 onSubmit={handleApplyFormulaBar}
                 data-testid="ai-formula-bar"
-                className="px-4 py-1.5 border-b border-neutral-200/75 bg-[#F8F9FB] flex items-center gap-2 shrink-0"
+                className="px-4 py-1.5 border-b border-neutral-200/75 bg-[var(--surface-subtle)] flex items-center gap-2 shrink-0"
               >
                 <span className="px-2 py-0.5 rounded bg-white border border-neutral-200 text-[11px] font-mono font-semibold text-neutral-700 min-w-[44px] text-center">
                   {selectedCellAddress || 'fx'}
@@ -1214,7 +1214,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
         )}
 
         {effectiveView === 'document' && result.wordDocument && (
-          <div className="flex-1 overflow-y-auto subtle-scroll bg-[#F4F5F7] p-4 sm:p-6">
+          <div className="flex-1 overflow-y-auto subtle-scroll bg-[var(--surface-canvas)] p-4 sm:p-6">
             <article className="max-w-2xl mx-auto bg-white rounded-lg border border-neutral-200/90 shadow-xs p-6 sm:p-8 text-neutral-900">
               <div className="pb-4 border-b-2 border-neutral-900/90 flex flex-wrap items-baseline justify-between gap-2">
                 <div>
@@ -1252,7 +1252,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
                   {draftDocSections.map((sec, sIdx) => (
                     <div
                       key={sIdx}
-                      className="p-3 rounded-lg border border-neutral-200 bg-[#FCFCFD] space-y-2"
+                      className="p-3 rounded-lg border border-neutral-200 bg-[var(--surface-panel)] space-y-2"
                     >
                       <input
                         type="text"
@@ -1342,7 +1342,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
                         {result.wordDocument.summaryHighlights.map((h) => (
                           <div
                             key={h.label}
-                            className="p-2.5 rounded-md bg-[#F7F8FA] border border-neutral-200/80"
+                            className="p-2.5 rounded-md bg-[var(--surface-sidebar)] border border-neutral-200/80"
                           >
                             <div className="text-[10.5px] text-neutral-500 truncate">
                               {h.label}
@@ -1466,7 +1466,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
               {result.stepLogs.map((step) => (
                 <li
                   key={step.stepNumber}
-                  className="p-3 rounded-lg border border-neutral-200/80 bg-[#FCFCFD] flex items-start gap-3"
+                  className="p-3 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)] flex items-start gap-3"
                 >
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-mono font-semibold ${
@@ -1516,7 +1516,7 @@ export const AiResultViewer: React.FC<AiResultViewerProps> = ({
               {result.selfCheck.checks.map((chk) => (
                 <div
                   key={chk.id}
-                  className="p-3 rounded-lg border border-neutral-200/80 bg-[#FCFCFD] flex items-start gap-2.5"
+                  className="p-3 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)] flex items-start gap-2.5"
                 >
                   <span
                     className={`mt-0.5 px-1.5 py-0.5 rounded text-[10.5px] font-semibold shrink-0 ${

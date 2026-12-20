@@ -268,10 +268,43 @@ const InlineCellEditor = React.memo(function InlineCellEditor({
   );
 });
 
-const ROW_HEIGHT_COMFORTABLE = 36;
-const ROW_HEIGHT_COMPACT = 29;
+const ROW_HEIGHT_COMFORTABLE = 40;
+const ROW_HEIGHT_COMPACT = 34;
 const VIRTUAL_OVERSCAN = 8;
 const VIRTUAL_THRESHOLD = 40;
+const COL_VIRTUAL_THRESHOLD = 24;
+const COL_OVERSCAN = 3;
+const DEFAULT_COL_WIDTH = 140;
+const STICKY_COL_WIDTH = 96;
+
+function buildColumnOffsets(columns: Array<{ width: number }>): number[] {
+  const offsets = new Array<number>(columns.length + 1);
+  offsets[0] = 0;
+  for (let i = 0; i < columns.length; i += 1) {
+    offsets[i + 1] = offsets[i] + (columns[i].width || DEFAULT_COL_WIDTH);
+  }
+  return offsets;
+}
+
+function findColumnWindow(
+  offsets: number[],
+  scrollLeft: number,
+  viewWidth: number,
+  stickyWidth: number
+): { start: number; end: number } {
+  const count = Math.max(0, offsets.length - 1);
+  if (count === 0) return { start: 0, end: 0 };
+  const viewStart = Math.max(0, scrollLeft);
+  const viewEnd = scrollLeft + Math.max(DEFAULT_COL_WIDTH, viewWidth - stickyWidth);
+  let start = 0;
+  while (start < count && offsets[start + 1] <= viewStart) start += 1;
+  let end = start;
+  while (end < count && offsets[end] < viewEnd) end += 1;
+  return {
+    start: Math.max(0, start - COL_OVERSCAN),
+    end: Math.min(count, Math.max(end, start + 1) + COL_OVERSCAN),
+  };
+}
 
 interface GridRowProps<T extends { id: string } & Record<string, unknown>> {
   rec: T;
@@ -281,6 +314,9 @@ interface GridRowProps<T extends { id: string } & Record<string, unknown>> {
   rowHeightClass: string;
   stickyCellPad: string;
   colMetas: ColumnRenderMeta<T>[];
+  colStart: number;
+  leftPad: number;
+  rightPad: number;
   duplicateValuesByCol: Map<string, Set<string>>;
   selMinCol: number;
   selMaxCol: number;
@@ -311,6 +347,9 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
   rowHeightClass,
   stickyCellPad,
   colMetas,
+  colStart,
+  leftPad,
+  rightPad,
   duplicateValuesByCol,
   selMinCol,
   selMaxCol,
@@ -350,12 +389,16 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
       <td
         className={`sticky left-10 z-10 ${
           rowChecked ? 'bg-indigo-100' : 'bg-white group-hover:bg-slate-50'
-        } ${stickyCellPad} border-r border-slate-200/90 text-right font-mono tabular-nums text-[11px] text-slate-500`}
+        } ${stickyCellPad} border-r border-slate-200/90 text-right font-mono tabular-nums text-[12px] text-slate-500`}
       >
         {displayRowNo}
       </td>
 
-      {colMetas.map((meta, colIdx) => {
+      {leftPad > 0 && (
+        <td aria-hidden="true" style={{ width: leftPad, minWidth: leftPad, padding: 0, border: 0 }} />
+      )}
+      {colMetas.map((meta, localIdx) => {
+        const colIdx = colStart + localIdx;
         const col = meta.col;
         const isCellSelected = colIdx >= selMinCol && colIdx <= selMaxCol;
         const isFocused = colIdx === focusColIdx;
@@ -432,7 +475,7 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
               </span>
             ) : (
               <span
-                className={`truncate block max-w-[260px] ${
+                className={`truncate block max-w-[320px] ${
                   isDuplicateCell ? 'text-[#9C0006] font-semibold' : 'text-slate-700'
                 }`}
                 title={isDuplicateCell ? `${displayVal} (Duplicate Value)` : displayVal || undefined}
@@ -444,6 +487,9 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
         );
       })}
 
+      {rightPad > 0 && (
+        <td aria-hidden="true" style={{ width: rightPad, minWidth: rightPad, padding: 0, border: 0 }} />
+      )}
       {extraColumnHeader && (
         <td className={`${stickyCellPad} whitespace-nowrap text-left`}>{renderExtraCell?.(rec)}</td>
       )}
@@ -458,6 +504,8 @@ interface GridTableHeaderProps<T extends { id: string } & Record<string, unknown
   title: string;
   groupSpans: Array<{ group: ColumnGroupName; span: number; firstColKey: string }>;
   visibleColumns: GenericColumnDef<T>[];
+  leftPad: number;
+  rightPad: number;
   allRows: T[];
   columnFilters: Partial<Record<keyof T & string, ColumnFilterValue>>;
   sortBy: (keyof T & string) | 'rowNo' | null;
@@ -483,6 +531,8 @@ function GridTableHeaderInner<T extends { id: string } & Record<string, unknown>
   title,
   groupSpans,
   visibleColumns,
+  leftPad,
+  rightPad,
   allRows,
   columnFilters,
   sortBy,
@@ -508,22 +558,28 @@ function GridTableHeaderInner<T extends { id: string } & Record<string, unknown>
       <tr className="border-b border-slate-200/80">
         <th
           colSpan={2}
-          className="sticky left-0 z-30 bg-slate-50 px-3 py-1.5 text-center text-[10px] font-semibold tracking-wider text-slate-500 border-r border-slate-200/80"
+          className="sticky left-0 z-30 bg-slate-50 px-3 py-1.5 text-center text-[11.5px] font-semibold tracking-wide text-slate-500 border-r border-slate-200/80"
         >
           NO
         </th>
+        {leftPad > 0 && (
+          <th aria-hidden="true" style={{ width: leftPad, minWidth: leftPad, padding: 0, border: 0 }} />
+        )}
         {groupSpans.map((gs, idx) => (
           <th
             key={`${gs.group}-${idx}`}
             data-group-header={gs.group}
             colSpan={gs.span}
-            className={`px-3 py-1.5 text-left text-[10px] font-semibold tracking-wider border-r border-slate-200/80 ${GROUP_STYLES[gs.group]}`}
+            className={`px-3 py-1.5 text-left text-[11.5px] font-semibold tracking-wide border-r border-slate-200/80 ${GROUP_STYLES[gs.group]}`}
           >
             {gs.group}
           </th>
         ))}
+        {rightPad > 0 && (
+          <th aria-hidden="true" style={{ width: rightPad, minWidth: rightPad, padding: 0, border: 0 }} />
+        )}
         {extraColumnHeader && (
-          <th className="px-3 py-1.5 text-left text-[10px] font-semibold tracking-wider bg-slate-50 text-slate-500">
+          <th className="px-3 py-1.5 text-left text-[11.5px] font-semibold tracking-wide bg-slate-50 text-slate-500">
             LINK
           </th>
         )}
@@ -548,12 +604,15 @@ function GridTableHeaderInner<T extends { id: string } & Record<string, unknown>
             aria-label="Urutkan berdasarkan nomor baris"
           >
             <span>#</span>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[11.5px] text-slate-500">
               {sortBy === 'rowNo' && sortDir === 'desc' ? '↓' : '↑'}
             </span>
           </button>
         </th>
 
+        {leftPad > 0 && (
+          <th aria-hidden="true" style={{ width: leftPad, minWidth: leftPad, padding: 0, border: 0 }} />
+        )}
         {visibleColumns.map((col) => {
           const isSorted = sortBy === col.key;
           const isNumeric = col.type === 'number' || col.type === 'decimal';
@@ -662,6 +721,9 @@ function GridTableHeaderInner<T extends { id: string } & Record<string, unknown>
           );
         })}
 
+        {rightPad > 0 && (
+          <th aria-hidden="true" style={{ width: rightPad, minWidth: rightPad, padding: 0, border: 0 }} />
+        )}
         {extraColumnHeader && (
           <th className="px-3 py-2.5 text-left font-semibold text-slate-700 whitespace-nowrap saas-thead-gradient">
             {extraColumnHeader}
@@ -786,6 +848,51 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
     return filtered.length > 0 ? filtered : groupVisible;
   }, [columns, hiddenGroups, hiddenColSet]);
 
+  const colOffsets = useMemo(() => buildColumnOffsets(visibleColumns), [visibleColumns]);
+  const colOffsetsRef = useRef(colOffsets);
+  colOffsetsRef.current = colOffsets;
+  const [colWindow, setColWindow] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: COL_VIRTUAL_THRESHOLD,
+  });
+  const visibleColCountRef = useRef(visibleColumns.length);
+  visibleColCountRef.current = visibleColumns.length;
+
+  const updateColWindow = useCallback(() => {
+    const total = visibleColCountRef.current;
+    if (total <= COL_VIRTUAL_THRESHOLD) {
+      setColWindow((prev) => (prev.start === 0 && prev.end === total ? prev : { start: 0, end: total }));
+      return;
+    }
+    const el = scrollContainerRef.current;
+    const next = findColumnWindow(
+      colOffsetsRef.current,
+      el?.scrollLeft || 0,
+      el?.clientWidth || 1200,
+      STICKY_COL_WIDTH
+    );
+    setColWindow((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
+  }, []);
+
+  const renderedColumns = useMemo(() => {
+    if (visibleColumns.length <= COL_VIRTUAL_THRESHOLD) return visibleColumns;
+    const start = Math.min(colWindow.start, visibleColumns.length);
+    const end = Math.min(Math.max(colWindow.end, start), visibleColumns.length);
+    return visibleColumns.slice(start, end);
+  }, [visibleColumns, colWindow]);
+  const renderedColStart =
+    visibleColumns.length <= COL_VIRTUAL_THRESHOLD ? 0 : Math.min(colWindow.start, visibleColumns.length);
+  const colLeftPad =
+    visibleColumns.length <= COL_VIRTUAL_THRESHOLD ? 0 : colOffsets[renderedColStart] || 0;
+  const renderedColEnd = renderedColStart + renderedColumns.length;
+  const colRightPad =
+    visibleColumns.length <= COL_VIRTUAL_THRESHOLD
+      ? 0
+      : Math.max(0, (colOffsets[visibleColumns.length] || 0) - (colOffsets[renderedColEnd] || 0));
+  const showTrailingExtra = !extraColumnHeader
+    ? false
+    : visibleColumns.length <= COL_VIRTUAL_THRESHOLD || renderedColEnd >= visibleColumns.length;
+
   const duplicateValuesByCol = useMemo(() => {
     const map = new Map<string, Set<string>>();
     const targetCols = visibleColumns.filter((c) => isDuplicateDocColumn(c));
@@ -851,7 +958,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
   );
 
   const rowHeight = density === 'comfortable' ? ROW_HEIGHT_COMFORTABLE : ROW_HEIGHT_COMPACT;
-  const rowHeightClass = density === 'comfortable' ? 'h-[36px]' : 'h-[29px]';
+  const rowHeightClass = density === 'comfortable' ? 'h-[40px]' : 'h-[34px]';
   const stickyCellPad = density === 'comfortable' ? 'px-3 py-1.5' : 'px-2.5 py-1';
 
   // Vertical row virtualization window inside scrollContainerRef (keeps DOM small on 100-500 row pages)
@@ -884,22 +991,29 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
   }, []);
 
   const handleScrollContainerScroll = useCallback(() => {
-    if (visibleRowsLenRef.current <= VIRTUAL_THRESHOLD) return;
+    const needsRowVirt = visibleRowsLenRef.current > VIRTUAL_THRESHOLD;
+    const needsColVirt = visibleColCountRef.current > COL_VIRTUAL_THRESHOLD;
+    if (!needsRowVirt && !needsColVirt) return;
     if (scrollRafRef.current !== null) return;
     scrollRafRef.current = requestAnimationFrame(() => {
       scrollRafRef.current = null;
       updateVirtWindow();
+      updateColWindow();
     });
-  }, [updateVirtWindow]);
+  }, [updateVirtWindow, updateColWindow]);
 
   useEffect(() => {
     updateVirtWindow();
-  }, [visibleRows.length, rowHeight, page, pageSize, updateVirtWindow]);
+    updateColWindow();
+  }, [visibleRows.length, visibleColumns.length, rowHeight, page, pageSize, updateVirtWindow, updateColWindow]);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => updateVirtWindow());
+    const ro = new ResizeObserver(() => {
+      updateVirtWindow();
+      updateColWindow();
+    });
     ro.observe(el);
     return () => {
       ro.disconnect();
@@ -908,7 +1022,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
         scrollRafRef.current = null;
       }
     };
-  }, [updateVirtWindow]);
+  }, [updateVirtWindow, updateColWindow]);
 
   // Precompute column styling metadata once per visibleColumns/density change
   const colMetas = useMemo<ColumnRenderMeta<T>[]>(() => {
@@ -938,7 +1052,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
     return seen;
   }, [columns]);
 
-  const groupSpans = useMemo(() => {
+  const fullGroupSpans = useMemo(() => {
     const groups: Array<{ group: ColumnGroupName; span: number; firstColKey: string }> = [];
     for (const col of visibleColumns) {
       const last = groups[groups.length - 1];
@@ -951,24 +1065,50 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
     return groups;
   }, [visibleColumns]);
 
+  const groupSpans = useMemo(() => {
+    const groups: Array<{ group: ColumnGroupName; span: number; firstColKey: string }> = [];
+    for (const col of renderedColumns) {
+      const last = groups[groups.length - 1];
+      if (last && last.group === col.group) {
+        last.span += 1;
+      } else {
+        groups.push({ group: col.group, span: 1, firstColKey: col.key });
+      }
+    }
+    return groups;
+  }, [renderedColumns]);
+
+  const renderedColMetas = useMemo(() => {
+    if (visibleColumns.length <= COL_VIRTUAL_THRESHOLD) return colMetas;
+    return colMetas.slice(renderedColStart, renderedColEnd);
+  }, [colMetas, renderedColStart, renderedColEnd, visibleColumns.length]);
+
   // Unique visible groups for one-click horizontal section jump
   const jumpableGroups = useMemo(() => {
     const seen = new Set<ColumnGroupName>();
     const list: Array<{ group: ColumnGroupName; firstColKey: string }> = [];
-    for (const gs of groupSpans) {
+    for (const gs of fullGroupSpans) {
       if (!seen.has(gs.group)) {
         seen.add(gs.group);
         list.push({ group: gs.group, firstColKey: gs.firstColKey });
       }
     }
     return list;
-  }, [groupSpans]);
+  }, [fullGroupSpans]);
 
   const jumpToGroup = useCallback((group: ColumnGroupName) => {
     const container = scrollContainerRef.current;
     if (!container) return;
     const th = container.querySelector<HTMLElement>(`th[data-group-header="${CSS.escape(group)}"]`);
-    if (!th) return;
+    if (!th) {
+      const colIdx = visibleColumns.findIndex((col) => col.group === group);
+      if (colIdx < 0) return;
+      container.scrollTo({
+        left: Math.max(0, colOffsetsRef.current[colIdx] || 0),
+        behavior: 'smooth',
+      });
+      return;
+    }
     let stickyLeftWidth = 96;
     const headerRow = theadRef.current?.rows?.[1];
     if (headerRow && headerRow.cells.length >= 2) {
@@ -983,7 +1123,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
       left: Math.max(0, container.scrollLeft + delta),
       behavior: 'smooth',
     });
-  }, []);
+  }, [visibleColumns]);
 
   // O(1) index maps for current page rows and visible columns
   const rowIndexById = useMemo(() => {
@@ -1141,6 +1281,15 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
           container.scrollLeft = Math.max(0, container.scrollLeft - (visibleLeft - thRect.left));
         } else if (thRect.right > visibleRight) {
           container.scrollLeft += thRect.right - visibleRight;
+        }
+      } else {
+        const offsets = colOffsetsRef.current;
+        const colLeft = offsets[colIdx] || 0;
+        const colRight = offsets[colIdx + 1] || colLeft;
+        if (colLeft < container.scrollLeft) {
+          container.scrollLeft = Math.max(0, colLeft - 4);
+        } else if (colRight > container.scrollLeft + Math.max(0, container.clientWidth - stickyLeftWidth)) {
+          container.scrollLeft = Math.max(0, colRight - container.clientWidth + stickyLeftWidth + 8);
         }
       }
     }
@@ -1719,10 +1868,10 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
         onKeyDown={handleGridKeyDown}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className="flex-1 min-h-0 flex flex-col bg-white overflow-hidden select-none focus:outline-none"
+        className="flex-1 min-h-0 flex flex-col bg-[var(--surface-panel)] overflow-hidden select-none focus:outline-none"
       >
         {/* Minimalist Spreadsheet Utility Bar */}
-        <div className="shrink-0 px-4 sm:px-6 py-2 border-b border-neutral-200/80 bg-[#FCFCFD] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="shrink-0 px-4 sm:px-6 py-2 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto subtle-scroll">
             <span className="font-semibold text-neutral-900 whitespace-nowrap shrink-0">
               {title}
@@ -1784,7 +1933,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                 disabled={addingRow}
                 onClick={() => void handleAddBlankRow()}
                 title="Tambah 1 baris baru secara manual ke tabel ini"
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100/80 disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-[12.5px] font-medium whitespace-nowrap shrink-0 border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100/80 disabled:opacity-50 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>{addingRow ? 'Menambah...' : 'Tambah Baris'}</span>
@@ -1799,7 +1948,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                 type="button"
                 onClick={() => setShowColumnManager((v) => !v)}
                 aria-expanded={showColumnManager}
-                className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[12.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                   showColumnManager || hiddenGroups.size > 0 || hiddenColKeys.length > 0
                     ? 'saas-btn-subtle'
                     : 'saas-btn-secondary'
@@ -1855,7 +2004,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                 onClick={() => setShowShortcuts((v) => !v)}
                 aria-expanded={showShortcuts}
                 title="Lihat panduan pintasan keyboard"
-                className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11.5px] font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[12.5px] font-medium whitespace-nowrap transition-colors ${
                   showShortcuts ? 'saas-btn-subtle' : 'saas-btn-ghost'
                 }`}
               >
@@ -1906,7 +2055,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
 
         {/* Collapsible Column Group Visibility Manager */}
         {showColumnManager && (
-          <div className="shrink-0 px-4 sm:px-6 py-2 bg-[#F7F8FA] border-b border-neutral-200/80 text-xs flex flex-wrap items-center justify-between gap-2.5">
+          <div className="shrink-0 px-4 sm:px-6 py-2 bg-[var(--surface-sidebar)] border-b border-[var(--border-hairline)] text-xs flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-neutral-500 mr-1">Kelompok Kolom:</span>
               {allGroups.map((grp) => {
@@ -1968,7 +2117,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
 
         {/* Block Area Edit & Checked Rows Delete Action Bar */}
         {((selectionBounds && selectionBounds.cellCount > 1) || selectedRowIds.size > 0) && (
-          <div className="shrink-0 px-3.5 py-2 bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="saas-selection-bar shrink-0 px-3.5 py-2.5 text-[13px] flex flex-wrap items-center justify-between gap-3">
             {selectionBounds && selectionBounds.cellCount > 1 ? (
               <form
                 onSubmit={(e) => {
@@ -1977,7 +2126,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                 }}
                 className="flex flex-wrap items-center gap-2"
               >
-                <span className="text-slate-300 font-mono text-[11px] tabular-nums">
+                <span className="font-mono text-[12.5px] tabular-nums opacity-90">
                   Area di-block: {selectionBounds.rowCount} baris × {selectionBounds.colCount} kolom (
                   {selectionBounds.cellCount} sel)
                 </span>
@@ -1987,7 +2136,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                     value={bulkValue}
                     onChange={(e) => setBulkValue(e.target.value)}
                     aria-label="Pilih status untuk area di-block"
-                    className="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-blue-400"
+                    className="px-2.5 py-1.5 rounded-md border text-[13px] focus:outline-none"
                   >
                     <option value="">-- Pilih Status --</option>
                     <option value="Open">Open</option>
@@ -2001,7 +2150,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                     value={bulkValue}
                     onChange={(e) => setBulkValue(e.target.value)}
                     placeholder="Ketik nilai baru untuk seluruh area..."
-                    className="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-400 w-56"
+                    className="px-2.5 py-1.5 rounded-md border text-[13px] focus:outline-none w-56"
                   />
                 )}
 
@@ -2018,7 +2167,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => handleApplyBulk('')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-100 font-medium whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#2b4338] hover:bg-[#24382f] text-[#f7f5f1] font-medium whitespace-nowrap transition-colors"
                 >
                   <Eraser className="w-3.5 h-3.5" />
                   Kosongkan
@@ -2031,7 +2180,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                     setFocusCell(null);
                   }}
                   aria-label="Batal blok sel"
-                  className="p-1 text-slate-400 hover:text-white"
+                  className="p-1 text-[#c3d4cb] hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2042,9 +2191,9 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
 
             {selectedRowIds.size > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-slate-200">
+                <span>
                   <strong>{selectedRowIds.size} baris dicentang</strong>{' '}
-                  <span className="text-slate-400 font-mono text-[11px]">
+                  <span className="font-mono text-[12px] opacity-80">
                     {checkedPreviewLabels}
                   </span>
                 </span>
@@ -2060,7 +2209,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteOpen(false)}
-                      className="px-2.5 py-1.5 text-slate-300 hover:text-white"
+                      className="px-2.5 py-1.5 text-[#d7e4dc] hover:text-white"
                     >
                       Batal
                     </button>
@@ -2088,12 +2237,14 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
             visibleRows.length > 0 ? 'flex-1 min-h-[280px]' : 'max-h-[260px]'
           }`}
         >
-          <table className="w-max min-w-full border-collapse text-xs">
+          <table className="w-max min-w-full border-collapse text-[14px]">
             <MemoGridTableHeader
               theadRef={theadRef}
               title={title}
               groupSpans={groupSpans}
-              visibleColumns={visibleColumns}
+              visibleColumns={renderedColumns}
+              leftPad={colLeftPad}
+              rightPad={colRightPad}
               allRows={allRows}
               columnFilters={columnFilters}
               sortBy={sortBy}
@@ -2111,7 +2262,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
               getColumnLabel={getColumnLabel}
               toggleHideColumn={toggleHideColumn}
               onNotify={onNotify}
-              extraColumnHeader={extraColumnHeader}
+              extraColumnHeader={showTrailingExtra ? extraColumnHeader : undefined}
             />
 
             <tbody
@@ -2128,7 +2279,10 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                   <td className="sticky left-10 z-10 bg-white px-2.5 py-3 border-r border-slate-200/90 text-right font-mono text-slate-500">
                     1
                   </td>
-                  {visibleColumns.map((col, idx) => {
+                  {colLeftPad > 0 && (
+                    <td aria-hidden="true" style={{ width: colLeftPad, minWidth: colLeftPad, padding: 0, border: 0 }} />
+                  )}
+                  {renderedColumns.map((col, idx) => {
                     const activeKey = emptyAnchorColKey ?? visibleColumns[0]?.key;
                     const isTarget = activeKey === col.key;
                     return (
@@ -2155,7 +2309,10 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                       </td>
                     );
                   })}
-                  {extraColumnHeader && (
+                  {colRightPad > 0 && (
+                    <td aria-hidden="true" style={{ width: colRightPad, minWidth: colRightPad, padding: 0, border: 0 }} />
+                  )}
+                  {showTrailingExtra && extraColumnHeader && (
                     <td className="px-3 py-3 whitespace-nowrap text-slate-300">—</td>
                   )}
                 </tr>
@@ -2169,7 +2326,12 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                   : visibleRows.length;
                 const topPad = useVirtual ? startIdx * rowHeight : 0;
                 const bottomPad = useVirtual ? (visibleRows.length - endIdx) * rowHeight : 0;
-                const totalColSpan = 2 + visibleColumns.length + (extraColumnHeader ? 1 : 0);
+                const totalColSpan =
+                  2 +
+                  renderedColumns.length +
+                  (colLeftPad > 0 ? 1 : 0) +
+                  (colRightPad > 0 ? 1 : 0) +
+                  (showTrailingExtra && extraColumnHeader ? 1 : 0);
                 const activeCoord = focusCell ?? anchorCell;
 
                 const renderedRows: React.ReactNode[] = [];
@@ -2201,7 +2363,10 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                       rowChecked={selectedRowIds.has(rec.id)}
                       rowHeightClass={rowHeightClass}
                       stickyCellPad={stickyCellPad}
-                      colMetas={colMetas}
+                      colMetas={renderedColMetas}
+                      colStart={renderedColStart}
+                      leftPad={colLeftPad}
+                      rightPad={colRightPad}
                       duplicateValuesByCol={duplicateValuesByCol}
                       selMinCol={inSelectedBand ? selectionBounds.minCol : -1}
                       selMaxCol={inSelectedBand ? selectionBounds.maxCol : -1}
@@ -2211,7 +2376,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
                       editMode={isRowEditing ? editingCell.editMode : 'caret'}
                       docLinkColKey={docLinkColKey}
                       onClickDocLink={onClickDocLink}
-                      extraColumnHeader={extraColumnHeader}
+                      extraColumnHeader={showTrailingExtra ? extraColumnHeader : undefined}
                       renderExtraCell={renderExtraCell}
                       onToggleRow={toggleRowSelection}
                       onCommitEdit={commitInlineEdit}
@@ -2234,7 +2399,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
           </table>
         </div>
         {visibleRows.length === 0 && (
-          <div className="flex-1 flex flex-col items-center justify-center py-12 px-6 text-center border-t border-neutral-200/80 bg-[#FCFCFD]">
+          <div className="flex-1 flex flex-col items-center justify-center py-12 px-6 text-center border-t border-neutral-200/80 bg-[var(--surface-panel)]">
             <p className="text-sm font-semibold text-neutral-900">{emptyTitle}</p>
             <p className="text-xs text-neutral-500 mt-1.5 max-w-md mx-auto leading-relaxed">
               {emptyDescription}
@@ -2260,14 +2425,14 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
         )}
 
         {/* Integrated Minimalist Pagination Footer */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-2.5 border-t border-neutral-200/80 bg-white text-xs text-neutral-600">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-3 border-t border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[13px] text-neutral-600">
           <div className="flex items-center gap-2.5">
-            <span className="text-[11.5px] text-neutral-500">Baris per halaman</span>
+            <span className="text-[13px] text-neutral-500">Baris per halaman</span>
             <select
               value={pageSize}
               onChange={(e) => setPageSize(Number(e.target.value))}
               aria-label="Baris per halaman"
-              className="saas-input px-2 py-1 rounded-md font-mono text-xs"
+              className="saas-input px-2 py-1 rounded-md font-mono text-[13px]"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>
@@ -2275,7 +2440,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
               <option value={250}>250</option>
               <option value={500}>500</option>
             </select>
-            <span className="text-[11.5px] text-neutral-500 font-mono tabular-nums">
+            <span className="text-[13px] text-neutral-500 font-mono tabular-nums">
               Menampilkan {pagination.startIndex}–{pagination.endIndex} dari{' '}
               {filteredRows.length.toLocaleString('id-ID')}
             </span>
@@ -2287,11 +2452,11 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
               disabled={pagination.currentPage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               aria-label="Halaman sebelumnya"
-              className="saas-btn-secondary p-1.5 rounded-md disabled:opacity-40"
+              className="saas-btn-secondary h-9 w-9 inline-flex items-center justify-center rounded-md disabled:opacity-40"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="font-mono tabular-nums text-xs font-medium text-neutral-700 px-2">
+            <span className="font-mono tabular-nums text-[13px] font-medium text-neutral-700 px-2">
               {pagination.currentPage} / {pagination.totalPages}
             </span>
             <button
@@ -2299,9 +2464,9 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
               disabled={pagination.currentPage >= pagination.totalPages}
               onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
               aria-label="Halaman berikutnya"
-              className="saas-btn-secondary p-1.5 rounded-md disabled:opacity-40"
+              className="saas-btn-secondary h-9 w-9 inline-flex items-center justify-center rounded-md disabled:opacity-40"
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>

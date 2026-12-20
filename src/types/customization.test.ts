@@ -74,9 +74,9 @@ test('normalizeAppCustomization falls back safely on invalid payloads', () => {
   assert.deepEqual(norm.customTables, []);
 });
 
-test('normalizeAppCustomization renames legacy company brand titles to PT. GPD', () => {
-  assert.equal(normalizeAppCustomization({ brandTitle: 'PT. YUNA ASIA' }).brandTitle, 'PT. GPD');
-  assert.equal(normalizeAppCustomization({ brandTitle: 'PT. GPS' }).brandTitle, 'PT. GPD');
+test('normalizeAppCustomization renames temporary company brand titles back to PT. YUNA ASIA', () => {
+  assert.equal(normalizeAppCustomization({ brandTitle: 'PT. GPD' }).brandTitle, 'PT. YUNA ASIA');
+  assert.equal(normalizeAppCustomization({ brandTitle: 'PT. GPS' }).brandTitle, 'PT. YUNA ASIA');
 });
 
 test('hasCustomizationEdits and pickNewerCustomization preserve saved Mode Edit changes over fresh server defaults', () => {

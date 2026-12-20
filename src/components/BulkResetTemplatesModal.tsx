@@ -245,7 +245,7 @@ export const BulkResetTemplatesModal: React.FC<BulkResetTemplatesModalProps> = (
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-neutral-200/80 bg-[#FCFCFD] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-b border-neutral-200/80 bg-[var(--surface-panel)] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
               <Trash2 className="w-4 h-4" />
@@ -391,7 +391,7 @@ export const BulkResetTemplatesModal: React.FC<BulkResetTemplatesModalProps> = (
         </div>
 
         {/* Info Note & Error */}
-        <div className="px-5 py-2.5 bg-[#FCFCFD] border-t border-neutral-200/80 text-[11.5px] text-neutral-500 shrink-0">
+        <div className="px-5 py-2.5 bg-[var(--surface-panel)] border-t border-neutral-200/80 text-[11.5px] text-neutral-500 shrink-0">
           Template gabungan (<strong className="text-neutral-700">Report All</strong> &amp;{' '}
           <strong className="text-neutral-700">Ringkasan Gudang</strong>) otomatis ikut kosong
           mengikuti template sumber yang direset.

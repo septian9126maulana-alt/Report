@@ -268,7 +268,7 @@ test('Iterative follow-up commands operate on previous active result (sort + add
     activeDataset: res2.dataset,
   });
   assert.ok(res3.wordDocument);
-  assert.equal(res3.wordDocument.companyName, 'PT. GPD');
+  assert.equal(res3.wordDocument.companyName, 'PT. YUNA ASIA');
   assert.ok(res3.wordDocument.table && res3.wordDocument.table.rows.length > 0);
 });
 
@@ -410,7 +410,7 @@ test('Comparing two uploaded files works via natural command "Bandingkan kedua f
   assert.equal(res.dataset.rows[0]['Selisih'], -3);
 });
 
-test('Official letter generation creates structured PT. GPD Word document', () => {
+test('Official letter generation creates structured PT. YUNA ASIA Word document', () => {
   const catalog = buildTemplateCatalog(INITIAL_APP_STATE);
   const plan = interpretCommandLocally({
     prompt: 'Buat surat resmi kepada Kepala Store Grand Indonesia perihal Pengiriman Stok ITR dari template 1',

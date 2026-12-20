@@ -199,7 +199,7 @@ test('Uploaded Example Excel Replication: extracts style template (title banner,
   const exWs = exampleWb.addWorksheet('Contoh Format');
   exWs.mergeCells('A1:C1');
   const titleCell = exWs.getCell('A1');
-  titleCell.value = 'LAPORAN STOK PER BRAND - PT. GPD';
+  titleCell.value = 'LAPORAN STOK PER BRAND - PT. YUNA ASIA';
   titleCell.font = { name: 'Georgia', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
   titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
   exWs.getRow(1).height = 28;
@@ -285,7 +285,7 @@ test('Uploaded Example Excel Replication: extracts style template (title banner,
   await verifyWb.xlsx.load(outBuffer);
   const outWs = verifyWb.worksheets[0];
 
-  assert.equal(outWs.getCell('A1').value, 'LAPORAN STOK PER BRAND - PT. GPD');
+  assert.equal(outWs.getCell('A1').value, 'LAPORAN STOK PER BRAND - PT. YUNA ASIA');
   assert.equal(outWs.getCell('A3').value, 'Brand');
   assert.equal(outWs.getCell('B3').value, 'Total Qty');
   assert.equal(outWs.getCell('C3').value, 'Persentase');

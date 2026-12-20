@@ -343,12 +343,60 @@ export interface GenericFilterCriteria<T> {
   extraPredicate?: (item: T) => boolean;
 }
 
+const SEARCH_HAYSTACK_CACHE = new WeakMap<object, Map<string, string[]>>();
+const SEARCH_FIELD_SEP = '\u0000';
+
+function getSearchHaystacks<T extends Record<string, unknown>>(
+  records: T[],
+  keys: Array<keyof T & string>
+): string[] {
+  const cacheKey = keys.join('\u0001');
+  let byKeys = SEARCH_HAYSTACK_CACHE.get(records);
+  if (!byKeys) {
+    byKeys = new Map<string, string[]>();
+    SEARCH_HAYSTACK_CACHE.set(records, byKeys);
+  }
+  const cached = byKeys.get(cacheKey);
+  if (cached) return cached;
+
+  const haystacks = new Array<string>(records.length);
+  for (let i = 0; i < records.length; i += 1) {
+    const row = records[i];
+    let hay = '';
+    for (let k = 0; k < keys.length; k += 1) {
+      const val = row[keys[k]];
+      if (val == null || val === '') continue;
+      const str = typeof val === 'string' ? val : String(val);
+      if (hay.length > 0) hay += SEARCH_FIELD_SEP;
+      hay += str.toLowerCase();
+    }
+    haystacks[i] = hay;
+  }
+  byKeys.set(cacheKey, haystacks);
+  return haystacks;
+}
+
+function rowMatchesSearchKeys<T extends Record<string, unknown>>(
+  row: T,
+  keys: Array<keyof T & string>,
+  q: string
+): boolean {
+  for (let k = 0; k < keys.length; k += 1) {
+    const val = row[keys[k]];
+    if (val == null || val === '') continue;
+    const str = typeof val === 'string' ? val : String(val);
+    if (str.toLowerCase().includes(q)) return true;
+  }
+  return false;
+}
+
 export function filterAndSortGeneric<T extends Record<string, unknown>>(
   records: T[],
   criteria: GenericFilterCriteria<T>
 ): T[] {
   const q = (criteria.search ?? '').trim().toLowerCase();
   const keys = criteria.searchKeys;
+  const searchHaystacks = q.length > 0 && keys ? getSearchHaystacks(records, keys) : null;
   const compiledFilters = compileColumnFilters(
     criteria.columnFilters as Partial<Record<string, ColumnFilterValue | string>> | undefined
   );
@@ -394,18 +442,14 @@ export function filterAndSortGeneric<T extends Record<string, unknown>>(
       }
 
       if (hasSearch) {
-        const targetKeys = keys ?? (Object.keys(row) as Array<keyof T & string>);
-        let matchedSearch = false;
-        for (let k = 0; k < targetKeys.length; k += 1) {
-          const val = row[targetKeys[k]];
-          if (val == null || val === '') continue;
-          const str = typeof val === 'string' ? val : String(val);
-          if (str.toLowerCase().includes(q)) {
-            matchedSearch = true;
-            break;
-          }
+        if (searchHaystacks && keys) {
+          if (!searchHaystacks[i].includes(q)) continue;
+          // Exact per-field check keeps a query from matching across two neighboring columns.
+          if (q.includes(SEARCH_FIELD_SEP) && !rowMatchesSearchKeys(row, keys, q)) continue;
+        } else {
+          const targetKeys = keys ?? (Object.keys(row) as Array<keyof T & string>);
+          if (!rowMatchesSearchKeys(row, targetKeys, q)) continue;
         }
-        if (!matchedSearch) continue;
       }
 
       filtered.push(row);

@@ -1285,12 +1285,12 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
     persistentMemory.preferences.filter((p) => p.enabled).length;
 
   return (
-    <div className="flex-1 h-[calc(100vh-48px)] lg:h-full min-h-0 flex bg-white overflow-hidden relative">
+    <div className="flex-1 h-[calc(100vh-56px)] lg:h-full min-h-0 flex bg-white overflow-hidden relative">
       {/* Collapsible Left Rail: Conversation History & Saved Templates */}
       {historyRailOpen && (
         <aside
           aria-label="Riwayat Percakapan dan Template"
-          className="w-[260px] max-w-[82vw] shrink-0 border-r border-neutral-200/80 bg-[#FCFCFD] flex flex-col z-20 absolute lg:static inset-y-0 left-0 shadow-xl lg:shadow-none"
+          className="w-[260px] max-w-[82vw] shrink-0 border-r border-neutral-200/80 bg-[var(--surface-panel)] flex flex-col z-20 absolute lg:static inset-y-0 left-0 shadow-xl lg:shadow-none"
         >
           <div className="px-3 py-2.5 border-b border-neutral-200/75 flex items-center justify-between gap-2">
             <button
@@ -1409,7 +1409,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
           } ${displayedResult && mobilePanel === 'result' ? 'hidden lg:flex' : 'flex'}`}
         >
           {/* Compact Workspace Sub-Header */}
-          <div className="px-3 sm:px-4 py-2 border-b border-neutral-200/80 bg-[#FCFCFD] flex items-center justify-between gap-1.5 shrink-0">
+          <div className="px-3 sm:px-4 py-2 border-b border-neutral-200/80 bg-[var(--surface-panel)] flex items-center justify-between gap-1.5 shrink-0">
             <div className="flex items-center gap-1 min-w-0">
               <button
                 type="button"
@@ -1512,7 +1512,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
                       key={item.title}
                       type="button"
                       onClick={() => void runCommand(item.prompt)}
-                      className="group text-left p-3.5 rounded-lg border border-neutral-200/90 bg-white hover:bg-[#F7F8FA] hover:border-neutral-300 transition-colors"
+                      className="group text-left p-3.5 rounded-lg border border-neutral-200/90 bg-white hover:bg-[var(--surface-sidebar)] hover:border-neutral-300 transition-colors"
                     >
                       <div className="text-[11px] font-medium text-indigo-600">{item.category}</div>
                       <div className="text-[13px] font-semibold text-neutral-900 mt-0.5 leading-snug">
@@ -1628,7 +1628,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
                                     className={`rounded-lg border p-3 transition-colors ${
                                       isSelectedResult
                                         ? 'border-indigo-300 bg-indigo-50/25'
-                                        : 'border-neutral-200/90 bg-[#FCFCFD]'
+                                        : 'border-neutral-200/90 bg-[var(--surface-panel)]'
                                     }`}
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2127,7 +2127,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
 
                     {templatePickerOpen && (
                       <div className="absolute bottom-full left-0 mb-2 w-80 max-w-[85vw] bg-white border border-neutral-200/90 rounded-lg shadow-xl z-40 overflow-hidden">
-                        <div className="px-3 py-2 border-b border-neutral-200/75 bg-[#FCFCFD] flex items-center justify-between">
+                        <div className="px-3 py-2 border-b border-neutral-200/75 bg-[var(--surface-panel)] flex items-center justify-between">
                           <span className="text-[12px] font-semibold text-neutral-900">
                             Template Tersimpan ({catalog.descriptors.length})
                           </span>
@@ -2182,7 +2182,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
                           })}
                         </div>
                         {selectedTemplateIds.length > 0 && (
-                          <div className="px-2.5 py-2 border-t border-neutral-200/80 bg-[#FCFCFD] flex items-center gap-1.5">
+                          <div className="px-2.5 py-2 border-t border-neutral-200/80 bg-[var(--surface-panel)] flex items-center gap-1.5">
                             <button
                               type="button"
                               data-testid="create-multisheet-from-selected-btn"
@@ -2241,7 +2241,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
               resultExpanded ? 'flex-1 flex' : 'lg:w-[49%] xl:w-[52%] lg:flex'
             } ${mobilePanel === 'result' ? 'flex flex-1' : 'hidden lg:flex'}`}
           >
-            <div className="lg:hidden px-3 py-2 border-b border-neutral-200/80 bg-[#FCFCFD] flex items-center justify-between">
+            <div className="lg:hidden px-3 py-2 border-b border-neutral-200/80 bg-[var(--surface-panel)] flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setMobilePanel('chat')}

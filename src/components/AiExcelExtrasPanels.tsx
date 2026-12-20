@@ -94,7 +94,7 @@ export const AiExcelChartPanel: React.FC<{ chart: ExcelChartSpec }> = ({ chart }
       </div>
 
       {chart.type === 'bar' && (
-        <div className="p-4 rounded-lg border border-neutral-200/80 bg-[#FCFCFD] space-y-2.5">
+        <div className="p-4 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)] space-y-2.5">
           {data.map((item, idx) => {
             const pct = Math.max(2, Math.round((Math.abs(item.value) / maxVal) * 100));
             return (
@@ -121,7 +121,7 @@ export const AiExcelChartPanel: React.FC<{ chart: ExcelChartSpec }> = ({ chart }
       )}
 
       {chart.type === 'line' && (
-        <div className="p-4 rounded-lg border border-neutral-200/80 bg-[#FCFCFD]">
+        <div className="p-4 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)]">
           <svg
             viewBox="0 0 560 220"
             className="w-full h-auto"
@@ -194,7 +194,7 @@ export const AiExcelChartPanel: React.FC<{ chart: ExcelChartSpec }> = ({ chart }
       )}
 
       {chart.type === 'pie' && (
-        <div className="p-4 rounded-lg border border-neutral-200/80 bg-[#FCFCFD] flex flex-col sm:flex-row items-center gap-6">
+        <div className="p-4 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)] flex flex-col sm:flex-row items-center gap-6">
           <svg
             viewBox="0 0 200 200"
             className="w-44 h-44 shrink-0"
@@ -375,7 +375,7 @@ export const AiFormulaInspectorPanel: React.FC<AiFormulaInspectorPanelProps> = (
               </div>
             </>
           ) : (
-            <div className="p-3.5 rounded-lg border border-neutral-200/80 bg-[#FCFCFD] text-[12px] text-neutral-600">
+            <div className="p-3.5 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)] text-[12px] text-neutral-600">
               Tabel ini belum memiliki rumus sel aktif. Klik sel mana saja pada tab <strong>Tabel</strong> lalu ketik rumus Excel di <strong>Formula Bar (fx)</strong> (mis. <code className="font-mono text-indigo-700">=B2*C2</code>), atau berikan perintah seperti <em>&ldquo;Buat Pivot Table berdasarkan Brand&rdquo;</em> atau <em>&ldquo;Hitung hari kerja antara dua tanggal&rdquo;</em>.
             </div>
           )}

@@ -52,6 +52,7 @@ import {
 import {
   decodeTableChunk,
   TABLE_CHUNK_ENCODING,
+  TABLE_KEYS,
   type TableKey,
 } from './src/lib/tableChunkCodec';
 
@@ -267,7 +268,66 @@ async function writeStateAsync() {
   }
 }
 
+let stateEpoch = 1;
+type CachedJsonPayload = { epoch: number; raw: Buffer; gzip: Buffer };
+let fullStateCache: CachedJsonPayload | null = null;
+const tableJsonCache = new Map<TableKey, CachedJsonPayload>();
+
+function invalidateStateJsonCache() {
+  stateEpoch += 1;
+  fullStateCache = null;
+  tableJsonCache.clear();
+}
+
+function gzipJsonBuffer(raw: Buffer): Buffer {
+  return zlib.gzipSync(raw, { level: 1 });
+}
+
+function sendCachedJson(req: Request, res: Response, cache: CachedJsonPayload) {
+  const acceptEncoding = req.headers['accept-encoding'] ?? '';
+  if (typeof acceptEncoding === 'string' && acceptEncoding.includes('gzip')) {
+    res.status(200);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.send(cache.gzip);
+    return;
+  }
+  res.status(200).type('application/json').send(cache.raw);
+}
+
+function getFullStateCache(): CachedJsonPayload {
+  if (fullStateCache && fullStateCache.epoch === stateEpoch) return fullStateCache;
+  const raw = Buffer.from(
+    JSON.stringify({
+      state: appState,
+      revision: stateRevision,
+      activeClients: sseClients.size,
+    }),
+    'utf8'
+  );
+  fullStateCache = { epoch: stateEpoch, raw, gzip: gzipJsonBuffer(raw) };
+  return fullStateCache;
+}
+
+function getTableCache(tableKey: TableKey): CachedJsonPayload {
+  const hit = tableJsonCache.get(tableKey);
+  if (hit && hit.epoch === stateEpoch) return hit;
+  const raw = Buffer.from(
+    JSON.stringify({
+      key: tableKey,
+      rows: appState[tableKey],
+      revision: stateRevision,
+    }),
+    'utf8'
+  );
+  const cached = { epoch: stateEpoch, raw, gzip: gzipJsonBuffer(raw) };
+  tableJsonCache.set(tableKey, cached);
+  return cached;
+}
+
 function schedulePersistState() {
+  invalidateStateJsonCache();
   persistDirty = true;
   if (persistTimer) return;
   persistTimer = setTimeout(() => {
@@ -356,6 +416,7 @@ function broadcastStatePatch(
   patch: Partial<AppStatePayload>,
   sourceClientId?: string
 ) {
+  invalidateStateJsonCache();
   stateRevision += 1;
   if (sseClients.size === 0) return;
 
@@ -504,11 +565,28 @@ async function startServer() {
   });
 
   app.get('/api/state', (req: Request, res: Response) => {
+    sendCachedJson(req, res, getFullStateCache());
+  });
+
+  app.get('/api/state/meta', (req: Request, res: Response) => {
+    const counts = {} as Record<TableKey, number>;
+    for (const key of TABLE_KEYS) {
+      counts[key] = appState[key].length;
+    }
     sendJson(req, res, {
-      state: appState,
       revision: stateRevision,
       activeClients: sseClients.size,
+      counts,
     });
+  });
+
+  app.get('/api/tables/:key', (req: Request, res: Response) => {
+    const key = req.params.key as TableKey;
+    if (!TABLE_KEYS.includes(key)) {
+      res.status(404).json({ error: 'Tabel tidak ditemukan.' });
+      return;
+    }
+    sendCachedJson(req, res, getTableCache(key));
   });
 
   // ==========================================================================
@@ -2905,6 +2983,13 @@ async function startServer() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
+    setImmediate(() => {
+      try {
+        getFullStateCache();
+      } catch (err) {
+        console.error('Failed to warm state cache:', err);
+      }
+    });
   });
 
   const shutdown = () => {

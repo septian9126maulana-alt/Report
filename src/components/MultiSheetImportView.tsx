@@ -605,7 +605,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white overflow-y-auto">
       {/* Top Action Strip */}
-      <div className="shrink-0 bg-[#FCFCFD] border-b border-neutral-200/80 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="shrink-0 bg-[var(--surface-panel)] border-b border-neutral-200/80 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <FolderUp className="w-4 h-4 text-neutral-700 shrink-0" />
@@ -660,7 +660,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
         {/* Upload & Mode Controls Row */}
         <section className="border border-neutral-200/90 rounded-lg bg-white overflow-hidden">
           {/* Mode & Auto-Paste Bar */}
-          <div className="px-4 py-2.5 bg-[#FCFCFD] border-b border-neutral-200/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 py-2.5 bg-[var(--surface-panel)] border-b border-neutral-200/80 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-[11.5px] font-semibold uppercase tracking-wider text-neutral-500">
                 Mode Import
@@ -744,7 +744,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
                 ? 'bg-blue-50/70'
                 : fileMeta
                   ? 'bg-white hover:bg-neutral-50/60'
-                  : 'bg-white hover:bg-[#FCFCFD]'
+                  : 'bg-white hover:bg-[var(--surface-panel)]'
             }`}
           >
             <input
@@ -916,7 +916,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
         {plans.length > 0 && (
           <section className="border border-neutral-200/90 rounded-lg bg-white overflow-hidden">
             {/* Flat Summary Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-neutral-200/80 bg-[#FCFCFD]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-neutral-200/80 bg-[var(--surface-panel)]">
               <div className="px-4 py-2.5 border-b sm:border-b-0 border-r border-neutral-200/75 flex items-baseline justify-between gap-2">
                 <span className="text-[12px] font-medium text-neutral-500">Total Sheet</span>
                 <span className="text-[15px] font-semibold font-mono tabular-nums text-neutral-900">
@@ -1240,7 +1240,7 @@ export const MultiSheetImportView: React.FC<MultiSheetImportViewProps> = ({
           <button
             type="button"
             onClick={() => setShowDirectory((v) => !v)}
-            className="w-full px-4 py-2.5 bg-[#FCFCFD] border-b border-neutral-200/80 flex items-center justify-between gap-2 text-left hover:bg-neutral-100/50 transition-colors"
+            className="w-full px-4 py-2.5 bg-[var(--surface-panel)] border-b border-neutral-200/80 flex items-center justify-between gap-2 text-left hover:bg-neutral-100/50 transition-colors"
           >
             <div className="flex items-center gap-2 min-w-0">
               {plans.length === 0 || showDirectory ? (

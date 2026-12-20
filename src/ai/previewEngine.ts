@@ -220,7 +220,7 @@ function describeFormulasAndMethods(plan: AiCommandPlan, dryRun?: AiExecutionRes
         pushUnique('Konversi tabel ke dokumen Word terstruktur (kop, ringkasan, tabel & kesimpulan)');
         break;
       case 'generate_letter':
-        pushUnique('Penyusunan surat resmi PT. GPD siap unduh (.docx / .pdf)');
+        pushUnique('Penyusunan surat resmi PT. YUNA ASIA siap unduh (.docx / .pdf)');
         break;
       case 'generate_chart':
         pushUnique(`Visualisasi grafik ${(step.chartType ?? 'bar').toUpperCase()}`);

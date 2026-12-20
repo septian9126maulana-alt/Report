@@ -364,7 +364,7 @@ export function ItrDetailDrawer({ record, stores, onClose, onSave }: ItrDetailDr
           </section>
         </form>
 
-        <div className="px-6 py-3.5 border-t border-neutral-200/80 bg-[#FCFCFD] flex items-center justify-end gap-2 shrink-0">
+        <div className="px-6 py-3.5 border-t border-neutral-200/80 bg-[var(--surface-panel)] flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -1633,11 +1633,59 @@ export function reconcileDuplicateDocRows(rows: ReportAllRecord[]): ReportAllRec
  * 5. SO WHOLESALE GPS (SO Number -> docNumber), merged with matching SO GPS operational data
  * 6. Any remaining non-empty operational rows from ITR YUNA, ITR GPS, SO YUNA, SO GPS not yet present in the 5 reports
  */
+let cachedBuildDeps: {
+  sourceKey: string;
+  stores: AppStatePayload['stores'];
+  ic: AppStatePayload['intercompanyReportRecords'];
+  rep: AppStatePayload['itrReportRecords'];
+  repGps: AppStatePayload['itrReportGpsRecords'];
+  wsYuna: AppStatePayload['soWholesaleYunaRecords'];
+  wsGps: AppStatePayload['soWholesaleGpsRecords'];
+  itr: AppStatePayload['itrRecords'];
+  itrGps: AppStatePayload['itrGpsRecords'];
+  so: AppStatePayload['soReportRecords'];
+  soGps: AppStatePayload['soGpsReportRecords'];
+  rows: ReportAllRecord[];
+} | null = null;
+
+function reportAllSourceCacheKey(selectedSources?: Set<ReportAllSourceKey>): string {
+  if (!selectedSources || selectedSources.size === 0) return '*';
+  return Array.from(selectedSources).sort().join('|');
+}
+
 export function buildReportAllRows(
   state: AppStatePayload,
   selectedSources?: Set<ReportAllSourceKey>
 ): ReportAllRecord[] {
   const stores = state.stores ?? [];
+  const sourceKey = reportAllSourceCacheKey(selectedSources);
+  const icArr = state.intercompanyReportRecords ?? [];
+  const repArr = state.itrReportRecords ?? [];
+  const repGpsArr = state.itrReportGpsRecords ?? [];
+  const wsYunaArr = state.soWholesaleYunaRecords ?? [];
+  const wsGpsArr = state.soWholesaleGpsRecords ?? [];
+  const itrArr = state.itrRecords ?? [];
+  const itrGpsArr = state.itrGpsRecords ?? [];
+  const soArr = state.soReportRecords ?? [];
+  const soGpsArr = state.soGpsReportRecords ?? [];
+
+  if (
+    cachedBuildDeps &&
+    cachedBuildDeps.sourceKey === sourceKey &&
+    cachedBuildDeps.stores === stores &&
+    cachedBuildDeps.ic === icArr &&
+    cachedBuildDeps.rep === repArr &&
+    cachedBuildDeps.repGps === repGpsArr &&
+    cachedBuildDeps.wsYuna === wsYunaArr &&
+    cachedBuildDeps.wsGps === wsGpsArr &&
+    cachedBuildDeps.itr === itrArr &&
+    cachedBuildDeps.itrGps === itrGpsArr &&
+    cachedBuildDeps.so === soArr &&
+    cachedBuildDeps.soGps === soGpsArr
+  ) {
+    return cachedBuildDeps.rows;
+  }
+
   const warehouseCodeLookup = getWarehouseCodeLookup(stores);
 
   const icSec = getIntercompanySection(
@@ -1739,7 +1787,22 @@ export function buildReportAllRows(
     }
   }
 
-  return reconcileDuplicateDocRows(rows);
+  const builtRows = reconcileDuplicateDocRows(rows);
+  cachedBuildDeps = {
+    sourceKey,
+    stores,
+    ic: icArr,
+    rep: repArr,
+    repGps: repGpsArr,
+    wsYuna: wsYunaArr,
+    wsGps: wsGpsArr,
+    itr: itrArr,
+    itrGps: itrGpsArr,
+    so: soArr,
+    soGps: soGpsArr,
+    rows: builtRows,
+  };
+  return builtRows;
 }
 
 // Memoized fast count cache keyed by exact table array references (avoids recounting 50k rows on unrelated state updates)

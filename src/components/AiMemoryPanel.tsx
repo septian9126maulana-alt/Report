@@ -169,7 +169,7 @@ export const AiMemoryPanel: React.FC<AiMemoryPanelProps> = ({
     >
       <div className="w-full max-w-lg bg-white h-full border-l border-neutral-200/90 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200/80 bg-[#FCFCFD] flex items-start justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 border-b border-neutral-200/80 bg-[var(--surface-panel)] flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-neutral-900 text-white flex items-center justify-center shrink-0">
               <Brain className="w-4 h-4" />
@@ -256,7 +256,7 @@ export const AiMemoryPanel: React.FC<AiMemoryPanelProps> = ({
                 filteredFormats.map((fmt) => (
                   <div
                     key={fmt.id}
-                    className="p-3.5 rounded-lg border border-neutral-200/90 bg-[#FCFCFD] space-y-2"
+                    className="p-3.5 rounded-lg border border-neutral-200/90 bg-[var(--surface-panel)] space-y-2"
                   >
                     {editingFormatId === fmt.id ? (
                       <form
@@ -491,7 +491,7 @@ export const AiMemoryPanel: React.FC<AiMemoryPanelProps> = ({
               {filteredPreferences.map((pref) => (
                 <div
                   key={pref.id}
-                  className="p-3 rounded-lg border border-neutral-200/90 bg-[#FCFCFD] space-y-2"
+                  className="p-3 rounded-lg border border-neutral-200/90 bg-[var(--surface-panel)] space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -590,7 +590,7 @@ export const AiMemoryPanel: React.FC<AiMemoryPanelProps> = ({
                 filteredPatterns.map((pat, idx) => (
                   <div
                     key={pat.id}
-                    className="p-3 rounded-lg border border-neutral-200/90 bg-[#FCFCFD] space-y-2"
+                    className="p-3 rounded-lg border border-neutral-200/90 bg-[var(--surface-panel)] space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -736,7 +736,7 @@ export const AiMemoryPanel: React.FC<AiMemoryPanelProps> = ({
                 filteredHistory.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 rounded-lg border border-neutral-200/80 bg-[#FCFCFD] space-y-1"
+                    className="p-3 rounded-lg border border-neutral-200/80 bg-[var(--surface-panel)] space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] font-semibold text-neutral-900 truncate">

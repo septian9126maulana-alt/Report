@@ -46,6 +46,7 @@ import {
   SO_WHOLESALE_GPS_COLUMNS,
 } from './utils/transferLogic';
 import { countReportAllRows } from './utils/reportAllLogic';
+import { TABLE_KEYS, type TableKey } from './lib/tableChunkCodec';
 import type { ActiveTab, BuiltinTab, ITRRecord, KpiFilter } from './types/transfer';
 import { DEFAULT_KPI_LABELS, type CustomTableDef } from './types/customization';
 import { TransferGrid } from './components/TransferGrid';
@@ -204,6 +205,36 @@ const BUILTIN_NAV_ITEMS: Array<Omit<NavItemConfig, 'defaultOrder'>> = [
   },
 ];
 
+const TAB_REQUIRED_TABLES: Partial<Record<ActiveTab, readonly TableKey[] | 'all'>> = {
+  itr: ['itrRecords'],
+  'itr-gps': ['itrGpsRecords'],
+  'sj-keluar': ['itrRecords'],
+  'sj-masuk': ['itrRecords'],
+  report: ['itrReportRecords'],
+  'report-gps': ['itrReportGpsRecords'],
+  so: ['soReportRecords'],
+  'so-gps': ['soGpsReportRecords'],
+  'so-wholesale-yuna': ['soWholesaleYunaRecords'],
+  'so-wholesale-gps': ['soWholesaleGpsRecords'],
+  intercompany: ['intercompanyReportRecords'],
+  'report-all': 'all',
+  'so-itr-list': ['itrListRecords'],
+  'store-name': ['stores'],
+  ringkasan: ['itrRecords'],
+  'multi-sheet-import': 'all',
+  'ai-assistant': 'all',
+};
+
+function isTabDataReady(
+  tab: ActiveTab,
+  readyTables: Record<TableKey, boolean>
+): boolean {
+  const needed = TAB_REQUIRED_TABLES[tab];
+  if (!needed) return true;
+  if (needed === 'all') return TABLE_KEYS.every((key) => readyTables[key]);
+  return needed.every((key) => readyTables[key]);
+}
+
 const ITR_KPI_TABS = new Set<ActiveTab>([
   'itr',
   'itr-gps',
@@ -227,6 +258,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
   const {
     state,
     loading,
+    readyTables,
     syncInfo,
     workspaceCode,
     invitedWorkspaceCode,
@@ -549,9 +581,10 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
   );
 
   const deferredStateForCounts = useDeferredValue(state);
+  const allTablesReady = TABLE_KEYS.every((key) => readyTables[key]);
   const reportAllCount = useMemo(
-    () => countReportAllRows(deferredStateForCounts),
-    [deferredStateForCounts]
+    () => (allTablesReady ? countReportAllRows(deferredStateForCounts) : 0),
+    [allTablesReady, deferredStateForCounts]
   );
 
   const tabCounts = useMemo<Partial<Record<ActiveTab, number>>>(() => {
@@ -995,7 +1028,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
       : 'Menghubungkan...';
 
     return (
-      <div className="flex flex-col h-full bg-[#F7F8FA]">
+      <div className="flex flex-col h-full bg-[var(--surface-sidebar)]">
         {/* Brand Header (editable inline in Mode Edit) */}
         <div className="min-h-12 px-3.5 py-2 flex items-center justify-between border-b border-neutral-200/75 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1066,10 +1099,10 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
               </button>
             ) : (
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold tracking-tight text-neutral-900 truncate leading-tight">
+                <div className="text-[14px] font-semibold tracking-tight text-neutral-900 truncate leading-tight">
                   {customization.brandTitle}
                 </div>
-                <div className="text-[11px] text-neutral-500 truncate leading-tight mt-0.5">
+                <div className="text-[12px] text-neutral-500 truncate leading-tight mt-0.5">
                   {customization.brandSubtitle}
                 </div>
               </div>
@@ -1143,7 +1176,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                       <span className="truncate">{section.label}</span>
                     </button>
                   ) : (
-                    <div className="text-[11.5px] font-medium text-neutral-400 truncate">
+                    <div className="text-[12px] font-medium text-neutral-500 truncate">
                       {section.label}
                     </div>
                   )}
@@ -1349,12 +1382,13 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                         type="button"
                         data-nav-tab={tab.id}
                         aria-current={isActive ? 'page' : undefined}
+                        title={tab.label}
                         onClick={(e) => {
                           handleSelectTab(tab.id);
                           if (e.detail > 0) focusActiveGrid();
                         }}
                         onKeyDown={(e) => handleSidebarItemKeyDown(e, tab.id)}
-                        className={`w-full px-2 py-1.5 rounded-md flex items-center justify-between gap-2 text-left text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/35 ${
+                        className={`w-full px-2.5 py-2 rounded-md flex items-center justify-between gap-2 text-left text-[14px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/35 ${
                           isActive
                             ? 'bg-black/[0.06] text-neutral-950 font-semibold'
                             : 'text-neutral-600 hover:text-neutral-950 hover:bg-black/[0.035] font-medium'
@@ -1370,7 +1404,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                         </span>
                         {count !== undefined && (
                           <span
-                            className={`font-mono tabular-nums text-[11px] shrink-0 ${
+                            className={`font-mono tabular-nums text-[12px] shrink-0 ${
                               isActive ? 'text-neutral-800 font-semibold' : 'text-neutral-400'
                             }`}
                           >
@@ -1505,10 +1539,10 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
   };
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-white text-neutral-900">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-[var(--surface-canvas)] text-[var(--ink-primary)]">
       {/* Desktop Left Sidebar */}
       {sidebarOpen && (
-        <aside className="hidden lg:flex lg:flex-col w-[240px] shrink-0 border-r border-neutral-200/80 bg-[#F7F8FA] z-20">
+        <aside className="hidden lg:flex lg:flex-col w-[296px] shrink-0 border-r border-[var(--border-hairline)] bg-[var(--surface-sidebar)] z-20">
           {renderSidebarContent(false)}
         </aside>
       )}
@@ -1520,7 +1554,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="w-[264px] max-w-[85vw] h-full shadow-2xl border-r border-neutral-200/80"
+            className="w-[300px] max-w-[85vw] h-full shadow-2xl border-r border-neutral-200/80"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarContent(true)}
@@ -1529,9 +1563,9 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col bg-white lg:overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col bg-[var(--surface-canvas)] lg:overflow-hidden">
         {/* Clean 48px Linear Top Navigation Header */}
-        <header className="h-12 bg-white border-b border-neutral-200/80 px-3 sm:px-6 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-30">
+        <header className="h-14 bg-[var(--surface-panel)] border-b border-[var(--border-hairline)] px-3 sm:px-6 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-30">
           {/* Left: Sidebar Toggle + Breadcrumb / Module Title */}
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -1561,7 +1595,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                 {activeNavMeta.groupLabel}
               </span>
               <span className="hidden sm:inline text-neutral-300 text-xs shrink-0">/</span>
-              <h1 className="text-[14px] font-semibold tracking-tight text-neutral-900 truncate">
+              <h1 className="text-[15px] font-semibold tracking-tight text-neutral-900 truncate">
                 {activeNavMeta.label}
               </h1>
               {activeCount !== undefined && (
@@ -1594,7 +1628,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                 }}
                 placeholder="Cari modul..."
                 aria-label="Cari modul atau aksi"
-                className="saas-input w-44 xl:w-56 h-8 pl-8 pr-12 rounded-md text-[12.5px] placeholder:text-neutral-400 bg-neutral-50/70 focus:bg-white"
+                className="saas-input w-48 xl:w-60 h-9 pl-8 pr-12 rounded-md text-[14px] placeholder:text-neutral-400 bg-neutral-50/70 focus:bg-white"
               />
               <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-neutral-400 bg-white border border-neutral-200/90 px-1.5 py-0.5 rounded leading-none">
                 Ctrl K
@@ -1630,7 +1664,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
               }}
               title="Refresh data"
               aria-label="Refresh data"
-              className="saas-btn-ghost h-8 w-8 rounded-md inline-flex items-center justify-center shrink-0"
+              className="saas-btn-ghost h-9 w-9 rounded-md inline-flex items-center justify-center shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -1640,7 +1674,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
               data-testid="header-bulk-reset-btn"
               onClick={() => setBulkResetModalOpen(true)}
               title="Reset kosong secara masal untuk semua atau sebagian template"
-              className="h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap shrink-0 border border-neutral-200 bg-white text-neutral-700 hover:border-rose-300 hover:bg-rose-50/70 hover:text-rose-700 transition-colors"
+              className="h-9 px-3 rounded-md inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 border border-neutral-200 bg-white text-neutral-700 hover:border-rose-300 hover:bg-rose-50/70 hover:text-rose-700 transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xl:inline">Reset Masal</span>
@@ -1663,7 +1697,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                   ? 'Simpan semua perubahan Mode Edit dan keluar dari Mode Edit'
                   : 'Aktifkan Mode Edit Manual untuk ubah nama grup, menu, KPI, kolom, dan tambah tabel'
               }
-              className={`h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap shrink-0 border transition-colors disabled:opacity-60 ${
+              className={`h-9 px-3 rounded-md inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 border transition-colors disabled:opacity-60 ${
                 editMode
                   ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs'
                   : 'border-neutral-200 bg-white text-neutral-700 hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-900'
@@ -1690,7 +1724,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
               type="button"
               onClick={handleOpenCloudModal}
               title="Share Live & Sinkronisasi Real-Time"
-              className="saas-btn-secondary h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap shrink-0"
+              className="saas-btn-secondary h-9 px-3 rounded-md inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0"
             >
               <Share2
                 className={`w-3.5 h-3.5 shrink-0 ${
@@ -1705,7 +1739,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
             <button
               type="button"
               onClick={() => setCreateModalOpen(true)}
-              className="saas-btn-primary h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap shrink-0"
+              className="saas-btn-primary h-9 px-3.5 rounded-md inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>{activeTab === 'itr-gps' ? 'Buat ITR GPS' : 'Buat ITR'}</span>
@@ -1888,12 +1922,12 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
         )}
 
         {/* Main Workspace Canvas (Seamless Edge-to-Edge Linear × Notion Surface) */}
-        <main className="flex-1 min-h-0 flex flex-col bg-white lg:overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col bg-[var(--surface-canvas)] lg:overflow-hidden">
           {/* Contextual Full-Width KPI Strip */}
           {showItrKpiStrip && (
             <section
               aria-label="Ringkasan Status Dokumen"
-              className="shrink-0 bg-[#FCFCFD] border-b border-neutral-200/80 grid grid-cols-2 sm:grid-cols-5"
+              className="shrink-0 bg-[var(--surface-panel)] border-b border-neutral-200/80 grid grid-cols-2 sm:grid-cols-5"
             >
               {(
                 [
@@ -1987,7 +2021,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                         </button>
                       )}
                       <span
-                        className={`text-[15px] font-semibold font-mono tabular-nums shrink-0 leading-none ${metric.valueColor}`}
+                        className={`text-[16px] font-semibold font-mono tabular-nums shrink-0 leading-none ${metric.valueColor}`}
                       >
                         {metric.value.toLocaleString('id-ID')}
                       </span>
@@ -2000,12 +2034,12 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                     key={metric.key}
                     type="button"
                     onClick={() => handleKpiClick(metric.key)}
-                    className={`relative text-left px-4 sm:px-5 py-2.5 flex items-baseline justify-between gap-2 transition-colors focus:outline-none focus-visible:bg-neutral-100/70 ${mobileGridCls} ${
+                    className={`relative text-left px-4 sm:px-5 py-3 flex items-baseline justify-between gap-2 transition-colors focus:outline-none focus-visible:bg-neutral-100/70 ${mobileGridCls} ${
                       isSelected ? 'bg-white' : 'hover:bg-neutral-100/60'
                     }`}
                   >
                     <span
-                      className={`text-[12px] truncate ${
+                      className={`text-[13px] truncate ${
                         isSelected
                           ? 'font-semibold text-neutral-950'
                           : 'font-medium text-neutral-500'
@@ -2014,7 +2048,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
                       {displayLabel}
                     </span>
                     <span
-                      className={`text-[15px] font-semibold font-mono tabular-nums shrink-0 leading-none ${metric.valueColor}`}
+                      className={`text-[16px] font-semibold font-mono tabular-nums shrink-0 leading-none ${metric.valueColor}`}
                     >
                       {metric.value.toLocaleString('id-ID')}
                     </span>
@@ -2031,7 +2065,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
           )}
 
           {/* Active Module Surface */}
-          {loading ? (
+          {loading || (!activeCustomTable && !isTabDataReady(activeTab, readyTables)) ? (
             <div className="flex-1 bg-white p-6 flex flex-col gap-3">
               <span className="text-[13px] font-medium text-neutral-500">
                 Memuat data {customization.brandTitle} · {customization.brandSubtitle}...

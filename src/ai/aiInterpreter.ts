@@ -1836,7 +1836,7 @@ export function interpretCommandLocally(ctx: InterpretContext): AiCommandPlan {
     );
     steps.push({
       action: 'generate_letter',
-      label: 'Menyusun dokumen Surat Resmi PT. GPD',
+      label: 'Menyusun dokumen Surat Resmi PT. YUNA ASIA',
       docRecipient: recipientMatch?.[1]?.trim(),
       docSubject: subjectMatch?.[1]?.trim(),
     });

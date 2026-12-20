@@ -207,6 +207,11 @@ export function useRealtimeTransfers() {
     readLocalCachedCustomization()
   );
   const [loading, setLoading] = useState<boolean>(true);
+  const [readyTables, setReadyTables] = useState<Record<TableKey, boolean>>(() => {
+    const initial = {} as Record<TableKey, boolean>;
+    for (const key of TABLE_KEYS) initial[key] = false;
+    return initial;
+  });
   const [fatalError, setFatalError] = useState<Error | null>(null);
   const [cloudSaveProgress, setCloudSaveProgress] = useState<CloudSaveProgress | null>(null);
   const cloudSaveActiveCountRef = useRef<number>(0);
@@ -267,30 +272,108 @@ export function useRealtimeTransfers() {
     [commitLocalPatch]
   );
 
+  const markTablesReady = useCallback((keys: readonly TableKey[], ready: boolean) => {
+    setReadyTables((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const key of keys) {
+        if (next[key] !== ready) {
+          next[key] = ready;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
   const fetchLocalState = useCallback(async () => {
     try {
-      const res = await fetch('/api/state', {
-        headers: { 'X-Client-Id': clientIdRef.current },
-      });
-      if (!res.ok) throw new Error('Gagal memuat data server');
-      const data = (await res.json()) as {
-        state: AppStatePayload;
-        revision?: number;
-        activeClients: number;
-      };
-      if (typeof data.revision === 'number') {
-        revisionRef.current = data.revision;
+      markTablesReady(TABLE_KEYS, false);
+      if (revisionRef.current === 0) {
+        const emptyState: AppStatePayload = {
+          itrRecords: [],
+          itrGpsRecords: [],
+          itrReportRecords: [],
+          itrReportGpsRecords: [],
+          soReportRecords: [],
+          soGpsReportRecords: [],
+          soWholesaleYunaRecords: [],
+          soWholesaleGpsRecords: [],
+          intercompanyReportRecords: [],
+          itrListRecords: [],
+          stores: [],
+        };
+        stateRef.current = emptyState;
+        setState(emptyState);
       }
-      stateRef.current = data.state;
-      setState(data.state);
-      setLocalSummary(summarizeState(data.state));
-      setSyncInfo((prev) => ({
-        ...prev,
-        activeClients: Math.max(1, data.activeClients || 1),
-        mode: 'local',
-        workspaceCode: null,
-        workspaceRole: null,
-      }));
+      const headers = { 'X-Client-Id': clientIdRef.current };
+      const metaRes = await fetch('/api/state/meta', { headers });
+      if (metaRes.ok) {
+        const meta = (await metaRes.json()) as {
+          revision?: number;
+          activeClients?: number;
+        };
+        if (typeof meta.revision === 'number') {
+          revisionRef.current = meta.revision;
+        }
+        setSyncInfo((prev) => ({
+          ...prev,
+          activeClients: Math.max(1, meta.activeClients || 1),
+          mode: 'local',
+          workspaceCode: null,
+          workspaceRole: null,
+        }));
+
+        const loadTable = async (key: TableKey) => {
+          const tableRes = await fetch(`/api/tables/${key}`, { headers });
+          if (!tableRes.ok) throw new Error('Gagal memuat data server');
+          const tableData = (await tableRes.json()) as {
+            rows?: AppStatePayload[TableKey];
+            revision?: number;
+          };
+          if (typeof tableData.revision === 'number' && tableData.revision < revisionRef.current) {
+            return;
+          }
+          if (typeof tableData.revision === 'number') {
+            revisionRef.current = Math.max(revisionRef.current, tableData.revision);
+          }
+          const rows = Array.isArray(tableData.rows) ? tableData.rows : [];
+          const nextState = { ...stateRef.current, [key]: rows } as AppStatePayload;
+          stateRef.current = nextState;
+          setState(nextState);
+          markTablesReady([key], true);
+          if (key === 'itrRecords') {
+            setLoading(false);
+          }
+        };
+
+        // Show the default ITR tab as soon as its rows arrive, then fill the heavier tables.
+        await loadTable('itrRecords');
+        await Promise.all(TABLE_KEYS.filter((key) => key !== 'itrRecords').map((key) => loadTable(key)));
+        setLocalSummary(summarizeState(stateRef.current));
+      } else {
+        const res = await fetch('/api/state', { headers });
+        if (!res.ok) throw new Error('Gagal memuat data server');
+        const data = (await res.json()) as {
+          state: AppStatePayload;
+          revision?: number;
+          activeClients: number;
+        };
+        if (typeof data.revision === 'number') {
+          revisionRef.current = data.revision;
+        }
+        stateRef.current = data.state;
+        setState(data.state);
+        setLocalSummary(summarizeState(data.state));
+        markTablesReady(TABLE_KEYS, true);
+        setSyncInfo((prev) => ({
+          ...prev,
+          activeClients: Math.max(1, data.activeClients || 1),
+          mode: 'local',
+          workspaceCode: null,
+          workspaceRole: null,
+        }));
+      }
       try {
         const custRes = await fetch('/api/customization', {
           headers: { 'X-Client-Id': clientIdRef.current },
@@ -324,10 +407,11 @@ export function useRealtimeTransfers() {
       }
     } catch {
       // Keep current state if offline
+      markTablesReady(TABLE_KEYS, true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [markTablesReady]);
 
   const refreshLocalSummary = useCallback(async () => {
     try {
@@ -354,6 +438,7 @@ export function useRealtimeTransfers() {
       const loadedKeys = new Set<keyof AppStatePayload>();
 
       setLoading(true);
+      markTablesReady(TABLE_KEYS, false);
       setSwitchingWorkspace(true);
       setSyncInfo({
         connected: false,
@@ -386,6 +471,7 @@ export function useRealtimeTransfers() {
                   loadedKeys.add(key);
                 }
                 commitLocalPatch(patch);
+                markTablesReady(readyKeys, true);
                 if (loadedKeys.size >= TABLE_KEYS.length) {
                   setLoading(false);
                 }
@@ -540,6 +626,7 @@ export function useRealtimeTransfers() {
     refreshLocalSummary,
     applyServerPayload,
     commitLocalPatch,
+    markTablesReady,
   ]);
 
   const switchWorkspace = useCallback(async (nextRawCode: string) => {
@@ -3470,6 +3557,7 @@ export function useRealtimeTransfers() {
     customization,
     saveCustomization,
     loading,
+    readyTables,
     syncInfo,
     workspaceCode,
     invitedWorkspaceCode,

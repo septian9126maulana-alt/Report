@@ -691,13 +691,13 @@ function ColumnFilterButtonInner<T extends Record<string, unknown>>({
         }}
         title={activeFilterTooltip}
         aria-label={`Filter kolom ${colLabel}`}
-        className={`p-1 rounded-md transition-colors shrink-0 ${
+        className={`p-1.5 rounded-md transition-colors shrink-0 ${
           isFiltered
             ? 'text-indigo-600 bg-indigo-50 hover:bg-indigo-100/80'
             : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/70'
         }`}
       >
-        <Filter className="w-3 h-3" />
+        <Filter className="w-3.5 h-3.5" />
       </button>
       {popoverNode}
     </div>

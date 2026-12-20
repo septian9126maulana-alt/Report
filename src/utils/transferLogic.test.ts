@@ -974,3 +974,25 @@ test('Column filter search index, live searchQuery, multi-term paste, and O(1) e
   });
   assert.equal(storeFiltered.length, TOTAL / 2);
 });
+
+test('filterAndSortGeneric cached search stays exact across repeated queries and neighboring columns', () => {
+  const rows: Array<Record<string, unknown>> = [
+    { id: '1', brand: 'YUNA', soNumber: 'ABC', remarksSo: '100' },
+    { id: '2', brand: 'GPS', soNumber: 'YUNA-22', remarksSo: 'ok' },
+    { id: '3', brand: 'ABC', soNumber: '100', remarksSo: 'YUNA' },
+    { id: '4', brand: 'OTHER', soNumber: 'ZZ', remarksSo: '' },
+  ];
+  const keys = ['brand', 'soNumber', 'remarksSo'];
+  const first = filterAndSortGeneric(rows, { search: 'yuna', searchKeys: keys });
+  const second = filterAndSortGeneric(rows, { search: 'yuna', searchKeys: keys });
+  assert.deepEqual(
+    first.map((r) => r.id),
+    ['1', '2', '3']
+  );
+  assert.deepEqual(
+    second.map((r) => r.id),
+    ['1', '2', '3']
+  );
+  const cross = filterAndSortGeneric(rows, { search: 'abc100', searchKeys: keys });
+  assert.equal(cross.length, 0);
+});

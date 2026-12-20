@@ -175,3 +175,31 @@ test('Report All From WH does not apply SO YUNA ONL rule to SO GPS rows', () => 
   assert.equal(wsGpsRow?.fromWh, 'GPS WHOLESALE');
   assert.equal(soGpsRow?.fromWh, '');
 });
+
+test('buildReportAllRows returns the same cached rows until a source table changes', () => {
+  const state = makeBaseState({
+    soWholesaleYunaRecords: [
+      makeWholesaleRecord({
+        id: 'ws-cache-1',
+        soNumber: '191000201',
+        soQty: 3,
+      }),
+    ],
+  });
+  const first = buildReportAllRows(state);
+  const second = buildReportAllRows(state);
+  assert.equal(second, first);
+  const changed = buildReportAllRows({
+    ...state,
+    soWholesaleYunaRecords: [
+      ...state.soWholesaleYunaRecords,
+      makeWholesaleRecord({
+        id: 'ws-cache-2',
+        soNumber: '191000202',
+        soQty: 1,
+      }),
+    ],
+  });
+  assert.notEqual(changed, first);
+  assert.equal(changed.length, first.length + 1);
+});
