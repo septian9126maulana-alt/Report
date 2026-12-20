@@ -4,9 +4,12 @@ import { AppStatePayload, PoReportRecord, SoWholesaleRecord } from '../types/tra
 import {
   applyManualSummaryDocResolution,
   buildReportAllRows,
+  countDisplayedReportAllOpenRows,
+  countDisplayedReportAllRows,
   countReportAllOpenRows,
   countReportAllRows,
   filterReportAllOpenRows,
+  getDisplayedReportAllRows,
 } from './reportAllLogic';
 import { createEmptyPoReportDefaults, createEmptySoWholesaleDefaults } from './transferLogic';
 
@@ -244,6 +247,9 @@ test('Report All Open keeps only rows whose SO Status / ITR Status is Open', () 
   );
   assert.equal(countReportAllRows(state), 3);
   assert.equal(countReportAllOpenRows(state), 2);
+  assert.equal(getDisplayedReportAllRows(state).length, 0);
+  assert.equal(countDisplayedReportAllRows(state), 0);
+  assert.equal(countDisplayedReportAllOpenRows(state), 0);
 });
 
 test('Report All keeps summary SO/ITR number manual and shows linked template columns only after it is filled', () => {

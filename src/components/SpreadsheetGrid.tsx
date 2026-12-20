@@ -60,6 +60,7 @@ export interface SpreadsheetGridProps<T extends { id: string } & Record<string, 
   onNotify?: (msg: string) => void;
   emptyTitle?: string;
   emptyDescription?: string;
+  hideEmptyActions?: boolean;
   showQueryStructureToggle?: boolean;
   onClickDocLink?: (row: T) => void;
   docLinkColKey?: keyof T & string;
@@ -763,6 +764,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
   onNotify,
   emptyTitle = 'Tabel saat ini kosong.',
   emptyDescription = 'Tambahkan baris baru, tempel langsung dari Excel menggunakan Import / Paste, atau muat ulang data contoh.',
+  hideEmptyActions = false,
   showQueryStructureToggle = false,
   onClickDocLink,
   docLinkColKey,
@@ -2303,7 +2305,7 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
               onDoubleClick={handleTbodyDoubleClick}
               className="divide-y divide-slate-200/75 bg-white"
             >
-              {visibleRows.length === 0 && (
+              {visibleRows.length === 0 && !hideEmptyActions && (
                 <tr aria-label="Baris target paste kosong" className="saas-row-odd">
                   <td className="sticky left-0 z-10 bg-white px-3 py-3 border-r border-slate-200/75 text-center text-slate-300">
                     —
@@ -2437,23 +2439,25 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
             <p className="text-xs text-neutral-500 mt-1.5 max-w-md mx-auto leading-relaxed">
               {emptyDescription}
             </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={onOpenImport}
-                className="saas-btn-secondary inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap"
-              >
-                <Upload className="w-3.5 h-3.5 text-neutral-500" />
-                Import / Paste Data
-              </button>
-              <button
-                type="button"
-                onClick={onRestoreDemo}
-                className="saas-btn-primary inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md text-xs font-medium whitespace-nowrap"
-              >
-                Muat Data Contoh
-              </button>
-            </div>
+            {!hideEmptyActions && (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className="saas-btn-secondary inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 text-neutral-500" />
+                  Import / Paste Data
+                </button>
+                <button
+                  type="button"
+                  onClick={onRestoreDemo}
+                  className="saas-btn-primary inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md text-xs font-medium whitespace-nowrap"
+                >
+                  Muat Data Contoh
+                </button>
+              </div>
+            )}
           </div>
         )}
 

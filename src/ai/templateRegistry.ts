@@ -11,9 +11,7 @@ import {
   STORE_COLUMNS,
 } from '../utils/transferLogic';
 import {
-  applyReportAllDisplayResolution,
-  buildReportAllRows,
-  filterReportAllOpenRows,
+  getDisplayedReportAllRows,
   REPORT_ALL_COLUMNS,
 } from '../utils/reportAllLogic';
 import type { AiDataset, AiTemplateDescriptor, AiUploadedFile, CellScalar } from './types';
@@ -292,9 +290,9 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
       't12',
     ],
     description:
-      'Gabungan live-link 79 kolom dari 9 template (ITR YUNA, ITR GPS, ITR Report YUNA/GPS, SO YUNA/GPS, SO WHOLESALE YUNA/GPS & Intercompany Report)',
+      'Template Report All yang saat ini kosong dan tidak terhubung ke template lain',
     extract: (state) =>
-      mapTypedRowsToDataset(applyReportAllDisplayResolution(buildReportAllRows(state)), REPORT_ALL_COLUMNS),
+      mapTypedRowsToDataset(getDisplayedReportAllRows(state), REPORT_ALL_COLUMNS),
   },
   {
     id: 'tpl-report-all-open',
@@ -312,12 +310,9 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
       't13',
     ],
     description:
-      'Duplikat Report All yang hanya menampilkan baris dengan SO Status / ITR Status Open',
+      'Duplikat Report All yang saat ini kosong dan tidak terhubung ke template lain',
     extract: (state) =>
-      mapTypedRowsToDataset(
-        applyReportAllDisplayResolution(filterReportAllOpenRows(buildReportAllRows(state))),
-        REPORT_ALL_COLUMNS
-      ),
+      mapTypedRowsToDataset(getDisplayedReportAllRows(state), REPORT_ALL_COLUMNS),
   },
 ];
 

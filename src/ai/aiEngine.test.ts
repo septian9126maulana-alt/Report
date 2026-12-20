@@ -81,23 +81,8 @@ test('Template catalog exposes all 13 live built-in app templates + custom templ
   assert.equal(catalog.descriptors[12].name, 'Report All Open');
   assert.equal(catalog.descriptors[12].columns.length, REPORT_ALL_COLUMNS.length);
   const reportAllOpen = catalog.datasetsById.get('tpl-report-all-open')!;
-  assert.ok(reportAllOpen.rows.length > 0);
-  assert.ok(reportAllOpen.rows.length < catalog.datasetsById.get('tpl-report-all')!.rows.length);
-  assert.ok(
-    reportAllOpen.rows.every(
-      (row) => String(row['SO Status / ITR Status'] ?? '').trim() === ''
-    )
-  );
-  assert.ok(
-    catalog.datasetsById.get('tpl-report-all')!.rows.some((row) =>
-      /^(ITR|SO)-/.test(String(row['SO YUNA / ITR Number / SO Number / SO GPS'] ?? '').trim())
-    )
-  );
-  assert.ok(
-    catalog.datasetsById.get('tpl-report-all')!.rows.every(
-      (row) => String(row['SO Status / ITR Status'] ?? '').trim() === ''
-    )
-  );
+  assert.equal(reportAllOpen.rows.length, 0);
+  assert.equal(catalog.datasetsById.get('tpl-report-all')!.rows.length, 0);
   assert.equal(catalog.descriptors[13].name, 'Rekap Harian');
 
   const wsPlan = interpretCommandLocally({

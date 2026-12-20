@@ -45,7 +45,7 @@ import {
   ITR_GPS_COLUMNS,
   SO_WHOLESALE_GPS_COLUMNS,
 } from './utils/transferLogic';
-import { countReportAllOpenRows, countReportAllRows } from './utils/reportAllLogic';
+import { countDisplayedReportAllOpenRows, countDisplayedReportAllRows } from './utils/reportAllLogic';
 import { TABLE_KEYS, type TableKey } from './lib/tableChunkCodec';
 import type { ActiveTab, BuiltinTab, ITRRecord, KpiFilter } from './types/transfer';
 import { DEFAULT_KPI_LABELS, type CustomTableDef } from './types/customization';
@@ -165,14 +165,14 @@ const BUILTIN_NAV_ITEMS: Array<Omit<NavItemConfig, 'defaultOrder'>> = [
     id: 'report-all',
     label: 'Report All',
     group: 'Laporan',
-    subtitle: 'Gabungan live-link dari 9 template (ITR, Report, SO, SO Wholesale & Intercompany)',
+    subtitle: 'Template kosong, tidak menampilkan data dan tidak terhubung ke template lain',
     icon: Layers,
   },
   {
     id: 'report-all-open',
     label: 'Report All Open',
     group: 'Laporan',
-    subtitle: 'Duplikat Report All yang hanya menampilkan baris dengan status Open',
+    subtitle: 'Duplikat Report All yang juga kosong dan tidak terhubung ke template lain',
     icon: Layers,
   },
   {
@@ -591,11 +591,11 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
   const deferredStateForCounts = useDeferredValue(state);
   const allTablesReady = TABLE_KEYS.every((key) => readyTables[key]);
   const reportAllCount = useMemo(
-    () => (allTablesReady ? countReportAllRows(deferredStateForCounts) : 0),
+    () => (allTablesReady ? countDisplayedReportAllRows(deferredStateForCounts) : 0),
     [allTablesReady, deferredStateForCounts]
   );
   const reportAllOpenCount = useMemo(
-    () => (allTablesReady ? countReportAllOpenRows(deferredStateForCounts) : 0),
+    () => (allTablesReady ? countDisplayedReportAllOpenRows(deferredStateForCounts) : 0),
     [allTablesReady, deferredStateForCounts]
   );
 

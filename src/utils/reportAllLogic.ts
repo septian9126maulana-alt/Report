@@ -1911,6 +1911,25 @@ export function countReportAllOpenRows(state: AppStatePayload): number {
   return computeReportAllCounts(state).openCount;
 }
 
+/** Report All stays empty and unlinked until a new fill command is defined. */
+export const REPORT_ALL_LIVE_LINK_ENABLED = false;
+
+export function getDisplayedReportAllRows(
+  state: AppStatePayload,
+  selectedSources?: Set<ReportAllSourceKey>
+): ReportAllRecord[] {
+  if (!REPORT_ALL_LIVE_LINK_ENABLED) return [];
+  return applyReportAllDisplayResolution(buildReportAllRows(state, selectedSources));
+}
+
+export function countDisplayedReportAllRows(_state: AppStatePayload): number {
+  return REPORT_ALL_LIVE_LINK_ENABLED ? countReportAllRows(_state) : 0;
+}
+
+export function countDisplayedReportAllOpenRows(_state: AppStatePayload): number {
+  return REPORT_ALL_LIVE_LINK_ENABLED ? countReportAllOpenRows(_state) : 0;
+}
+
 function computeReportAllCounts(state: AppStatePayload): { count: number; openCount: number } {
   const icArr = state.intercompanyReportRecords ?? [];
   const repArr = state.itrReportRecords ?? [];

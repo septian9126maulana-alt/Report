@@ -1,5 +1,5 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Download, Layers, RefreshCw, Search, X } from 'lucide-react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type {
   AppStatePayload,
   ColumnFilterValue,
@@ -16,11 +16,12 @@ import {
 } from '../utils/transferLogic';
 import {
   applyReportAllDisplayResolution,
-  buildReportAllRows,
   filterReportAllOpenRows,
+  getDisplayedReportAllRows,
   loadManualSummaryDocMap,
   loadManualToOrDoMap,
   manualSummaryDocValueForRow,
+  REPORT_ALL_LIVE_LINK_ENABLED,
   REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY,
   REPORT_ALL_MANUAL_TODO_STORAGE_KEY,
   mapReportAllEditToSourcePatch,
@@ -136,8 +137,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   const [selectedSources, setSelectedSources] = useState<Set<ReportAllSourceKey>>(
     () => new Set(ALL_SOURCE_KEYS)
   );
-  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
-  const sourceMenuRef = useRef<HTMLDivElement>(null);
 
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState(lockedStatus ?? 'ALL');
@@ -152,42 +151,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   const [sortBy, setSortBy] = useState<(keyof ReportAllRecord & string) | 'rowNo' | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [exportingExcel, setExportingExcel] = useState(false);
-
-  useEffect(() => {
-    if (!sourceMenuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) {
-        setSourceMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [sourceMenuOpen]);
-
-  const sourceCounts = useMemo<Record<ReportAllSourceKey, number>>(
-    () => ({
-      itr: state.itrRecords.length,
-      'itr-gps': state.itrGpsRecords.length,
-      report: state.itrReportRecords.length,
-      'report-gps': state.itrReportGpsRecords.length,
-      so: state.soReportRecords.length,
-      'so-gps': state.soGpsReportRecords.length,
-      'so-wholesale-yuna': state.soWholesaleYunaRecords.length,
-      'so-wholesale-gps': state.soWholesaleGpsRecords.length,
-      intercompany: state.intercompanyReportRecords.length,
-    }),
-    [
-      state.itrRecords.length,
-      state.itrGpsRecords.length,
-      state.itrReportRecords.length,
-      state.itrReportGpsRecords.length,
-      state.soReportRecords.length,
-      state.soGpsReportRecords.length,
-      state.soWholesaleYunaRecords.length,
-      state.soWholesaleGpsRecords.length,
-      state.intercompanyReportRecords.length,
-    ]
-  );
 
   const [manualToOrDoMap, setManualToOrDoMap] = useState(() => loadManualToOrDoMap());
   const [manualSummaryDocMap, setManualSummaryDocMap] = useState(() => loadManualSummaryDocMap());
@@ -214,7 +177,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   );
 
   const baseRows = useMemo(
-    () => buildReportAllRows(state, selectedSources),
+    () => getDisplayedReportAllRows(state, selectedSources),
     [state, selectedSources]
   );
 
@@ -330,26 +293,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
 
   const handleResetColumnFilters = useCallback(() => setColumnFilters({}), []);
 
-  const toggleSource = useCallback((key: ReportAllSourceKey) => {
-    setSelectedSources((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  }, []);
-
-  const selectAllSources = useCallback(() => {
-    setSelectedSources(new Set(ALL_SOURCE_KEYS));
-  }, []);
-
-  const selectOnlySource = useCallback((key: ReportAllSourceKey) => {
-    setSelectedSources(new Set([key]));
-  }, []);
-
   const dispatchSingleWriteBack = useCallback(
     async (sourceKey: ReportAllSourceKey, recordId: string, field: string, value: string | number) => {
       const patch = { [field]: value };
@@ -389,6 +332,10 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   // Direct 2-way write-back to primary report template AND/OR linked operational template
   const handleUpdateCell = useCallback(
     async (rowId: string, colKey: keyof ReportAllRecord & string, value: string) => {
+      if (!REPORT_ALL_LIVE_LINK_ENABLED) {
+        onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
+        return;
+      }
       const row = rowById.get(rowId);
       if (row?.isRemainderRow) {
         onNotify(
@@ -462,13 +409,17 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       }
       await Promise.all(tasks);
     },
-    [rowById, dispatchSingleWriteBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled]
+    [rowById, dispatchSingleWriteBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled, title]
   );
 
   const handleBulkUpdateCells = useCallback(
     async (
       updates: Array<{ rowId: string; colKey: keyof ReportAllRecord & string; value: string }>
     ) => {
+      if (!REPORT_ALL_LIVE_LINK_ENABLED) {
+        onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
+        return;
+      }
       const buckets = new Map<
         ReportAllSourceKey,
         Array<{ rowId: string; colKey: string; value: string }>
@@ -609,11 +560,15 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         );
       }
     },
-    [rowById, writeBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled]
+    [rowById, writeBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled, title]
   );
 
   const handleBulkDeleteRows = useCallback(
     async (ids: string[]) => {
+      if (!REPORT_ALL_LIVE_LINK_ENABLED) {
+        onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
+        return;
+      }
       const buckets = new Map<ReportAllSourceKey, string[]>();
       let blocked = 0;
       for (const id of ids) {
@@ -669,7 +624,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         );
       }
     },
-    [writeBack, rowById, isSummaryDocFilled, onNotify]
+    [writeBack, rowById, isSummaryDocFilled, onNotify, title]
   );
 
   const handleExportExcel = async () => {
@@ -704,9 +659,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   };
 
   const handleOpenImportHint = useCallback(() => {
-    onNotify(
-      `${title} terhubung otomatis ke 9 template sumber. Import data langsung melalui template sumbernya.`
-    );
+    onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
   }, [onNotify, title]);
 
   const handleRestoreAllSources = useCallback(async () => {
@@ -719,16 +672,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     setSortPreset('latest-number');
     onRefresh();
   }, [lockedStatus, onRefresh]);
-
-  const sourceButtonLabel = useMemo(() => {
-    if (selectedSources.size === ALL_SOURCE_KEYS.length) return 'Semua Template (9)';
-    if (selectedSources.size === 0) return 'Tidak ada template dipilih';
-    if (selectedSources.size === 1) {
-      const onlyKey = Array.from(selectedSources)[0];
-      return REPORT_ALL_SOURCES.find((s) => s.key === onlyKey)?.shortLabel ?? '1 Template';
-    }
-    return `${selectedSources.size} / 9 Template`;
-  }, [selectedSources]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white">
@@ -755,82 +698,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
-
-          {/* Multi-Select Source Template Filter */}
-          <div ref={sourceMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setSourceMenuOpen((v) => !v)}
-              aria-label={`Filter Sumber Template ${title}`}
-              className="saas-input inline-flex items-center justify-between gap-2 h-8 px-2.5 text-[12.5px] rounded-md min-w-[178px] text-neutral-800 hover:bg-neutral-50"
-            >
-              <span className="inline-flex items-center gap-1.5 truncate">
-                <Layers className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
-                <span className="truncate font-medium">{sourceButtonLabel}</span>
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-            </button>
-
-            {sourceMenuOpen && (
-              <div className="absolute right-0 sm:left-0 mt-1.5 z-40 w-[300px] rounded-lg border border-neutral-200 bg-white shadow-lg p-2 space-y-1.5">
-                <div className="flex items-center justify-between px-1.5 pb-1.5 border-b border-neutral-100">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                    9 Template Terhubung
-                  </span>
-                  <button
-                    type="button"
-                    onClick={selectAllSources}
-                    className="text-[11.5px] font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
-                  >
-                    Pilih Semua
-                  </button>
-                </div>
-
-                <div className="max-h-[280px] overflow-y-auto space-y-0.5">
-                  {REPORT_ALL_SOURCES.map((src) => {
-                    const checked = selectedSources.has(src.key);
-                    const count = sourceCounts[src.key];
-                    return (
-                      <div
-                        key={src.key}
-                        data-source-key={src.key}
-                        className="flex items-center justify-between gap-2 px-1.5 py-1.5 rounded-md hover:bg-neutral-50 group"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleSource(src.key)}
-                          className="flex items-center gap-2 min-w-0 flex-1 text-left"
-                        >
-                          <span
-                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                              checked
-                                ? 'bg-neutral-900 border-neutral-900 text-white'
-                                : 'bg-white border-neutral-300'
-                            }`}
-                          >
-                            {checked && <Check className="w-3 h-3" />}
-                          </span>
-                          <span className="text-[12px] text-neutral-800 truncate">{src.label}</span>
-                        </button>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => selectOnlySource(src.key)}
-                            className="hidden group-hover:inline text-[10.5px] font-medium text-indigo-600 hover:underline"
-                          >
-                            Hanya ini
-                          </button>
-                          <span className="font-mono text-[11px] tabular-nums text-neutral-400">
-                            {count.toLocaleString('id-ID')}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
             )}
           </div>
 
@@ -898,9 +765,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
               <strong className="font-mono text-neutral-900">
                 {filteredRows.length.toLocaleString('id-ID')}
               </strong>{' '}
-              baris gabungan live-link dari{' '}
-              <strong className="font-mono text-neutral-800">{selectedSources.size}</strong>{' '}
-              template
+              baris. Template ini tidak terhubung ke template lain.
             </span>
             <span className="hidden md:inline text-neutral-300">|</span>
             <span className="inline-flex items-center gap-2 text-[11px] text-neutral-500">
@@ -947,7 +812,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         title={
           lockedStatus === 'Open'
             ? `${title} · Status Open saja`
-            : `${title} · Gabungan 9 Template`
+            : `${title} · Tidak terhubung`
         }
         allRows={allRows as unknown as Array<ReportAllRecord & Record<string, unknown>>}
         filteredRows={filteredRows as unknown as Array<ReportAllRecord & Record<string, unknown>>}
@@ -965,11 +830,8 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         onRestoreDemo={handleRestoreAllSources}
         onNotify={onNotify}
         emptyTitle={`Belum ada baris di ${title}`}
-        emptyDescription={
-          lockedStatus === 'Open'
-            ? 'Hanya baris dengan SO Status / ITR Status Open yang tampil di template ini.'
-            : 'Aktifkan minimal satu dari 9 template sumber atau sesuaikan filter pencarian untuk menampilkan data gabungan.'
-        }
+        emptyDescription="Template ini tidak menampilkan data dan tidak terhubung ke template lain."
+        hideEmptyActions
         showQueryStructureToggle
         rowLabelKey="docNumber"
       />
