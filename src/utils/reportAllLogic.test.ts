@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AppStatePayload, PoReportRecord, SoWholesaleRecord } from '../types/transfer';
-import { buildReportAllRows } from './reportAllLogic';
+import {
+  buildReportAllRows,
+  countReportAllOpenRows,
+  countReportAllRows,
+  filterReportAllOpenRows,
+} from './reportAllLogic';
 import { createEmptyPoReportDefaults, createEmptySoWholesaleDefaults } from './transferLogic';
 
 function makeBaseState(overrides: Partial<AppStatePayload> = {}): AppStatePayload {
@@ -202,4 +207,40 @@ test('buildReportAllRows returns the same cached rows until a source table chang
   });
   assert.notEqual(changed, first);
   assert.equal(changed.length, first.length + 1);
+});
+
+test('Report All Open keeps only rows whose SO Status / ITR Status is Open', () => {
+  const state = makeBaseState({
+    soReportRecords: [
+      makePoRecord({
+        id: 'so-open',
+        soYuna: '263300101',
+        soQty: 4,
+        soStatus: 'Open',
+      }),
+      makePoRecord({
+        id: 'so-closed',
+        soYuna: '263300102',
+        soQty: 2,
+        soStatus: 'Closed',
+      }),
+      makePoRecord({
+        id: 'so-open-lower',
+        soYuna: '263300103',
+        soQty: 1,
+        soStatus: 'open',
+      }),
+    ],
+  });
+
+  const allRows = buildReportAllRows(state);
+  const openRows = filterReportAllOpenRows(allRows);
+  assert.equal(allRows.length, 3);
+  assert.equal(openRows.length, 2);
+  assert.deepEqual(
+    openRows.map((row) => row.docNumber).sort(),
+    ['263300101', '263300103']
+  );
+  assert.equal(countReportAllRows(state), 3);
+  assert.equal(countReportAllOpenRows(state), 2);
 });

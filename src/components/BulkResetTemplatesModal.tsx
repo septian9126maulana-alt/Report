@@ -392,7 +392,8 @@ export const BulkResetTemplatesModal: React.FC<BulkResetTemplatesModalProps> = (
 
         {/* Info Note & Error */}
         <div className="px-5 py-2.5 bg-[var(--surface-panel)] border-t border-neutral-200/80 text-[11.5px] text-neutral-500 shrink-0">
-          Template gabungan (<strong className="text-neutral-700">Report All</strong> &amp;{' '}
+          Template gabungan (<strong className="text-neutral-700">Report All</strong>,{' '}
+          <strong className="text-neutral-700">Report All Open</strong> &amp;{' '}
           <strong className="text-neutral-700">Ringkasan Gudang</strong>) otomatis ikut kosong
           mengikuti template sumber yang direset.
         </div>

@@ -280,6 +280,8 @@ export const BUILTIN_IMPORT_TARGETS: ReadonlyArray<
 const NON_IMPORTABLE_NORMALIZED_NAMES = new Set([
   'report all',
   'reportall',
+  'report all open',
+  'reportallopen',
   'ringkasan gudang',
   'ringkasan',
   'sj keluar',

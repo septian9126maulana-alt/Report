@@ -45,7 +45,7 @@ import {
   ITR_GPS_COLUMNS,
   SO_WHOLESALE_GPS_COLUMNS,
 } from './utils/transferLogic';
-import { countReportAllRows } from './utils/reportAllLogic';
+import { countReportAllOpenRows, countReportAllRows } from './utils/reportAllLogic';
 import { TABLE_KEYS, type TableKey } from './lib/tableChunkCodec';
 import type { ActiveTab, BuiltinTab, ITRRecord, KpiFilter } from './types/transfer';
 import { DEFAULT_KPI_LABELS, type CustomTableDef } from './types/customization';
@@ -169,6 +169,13 @@ const BUILTIN_NAV_ITEMS: Array<Omit<NavItemConfig, 'defaultOrder'>> = [
     icon: Layers,
   },
   {
+    id: 'report-all-open',
+    label: 'Report All Open',
+    group: 'Laporan',
+    subtitle: 'Duplikat Report All yang hanya menampilkan baris dengan status Open',
+    icon: Layers,
+  },
+  {
     id: 'so-itr-list',
     label: 'List of SO / ITR',
     group: 'Master Data',
@@ -218,6 +225,7 @@ const TAB_REQUIRED_TABLES: Partial<Record<ActiveTab, readonly TableKey[] | 'all'
   'so-wholesale-gps': ['soWholesaleGpsRecords'],
   intercompany: ['intercompanyReportRecords'],
   'report-all': 'all',
+  'report-all-open': 'all',
   'so-itr-list': ['itrListRecords'],
   'store-name': ['stores'],
   ringkasan: ['itrRecords'],
@@ -586,6 +594,10 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
     () => (allTablesReady ? countReportAllRows(deferredStateForCounts) : 0),
     [allTablesReady, deferredStateForCounts]
   );
+  const reportAllOpenCount = useMemo(
+    () => (allTablesReady ? countReportAllOpenRows(deferredStateForCounts) : 0),
+    [allTablesReady, deferredStateForCounts]
+  );
 
   const tabCounts = useMemo<Partial<Record<ActiveTab, number>>>(() => {
     const counts: Partial<Record<ActiveTab, number>> = {
@@ -599,6 +611,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
       'so-wholesale-gps': state.soWholesaleGpsRecords.length,
       intercompany: state.intercompanyReportRecords.length,
       'report-all': reportAllCount,
+      'report-all-open': reportAllOpenCount,
       'so-itr-list': state.itrListRecords.length,
       'store-name': state.stores.length,
     };
@@ -619,6 +632,7 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
     state.itrListRecords.length,
     state.stores.length,
     reportAllCount,
+    reportAllOpenCount,
     customization.customTables,
   ]);
 
@@ -2277,10 +2291,22 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
             />
           ) : activeTab === 'report-all' ? (
             <ReportAllGrid
+              key="report-all"
               state={state}
               writeBack={reportAllWriteBack}
               onRefresh={handleRefresh}
               onNotify={showBanner}
+            />
+          ) : activeTab === 'report-all-open' ? (
+            <ReportAllGrid
+              key="report-all-open"
+              state={state}
+              writeBack={reportAllWriteBack}
+              onRefresh={handleRefresh}
+              onNotify={showBanner}
+              title="Report All Open"
+              lockedStatus="Open"
+              exportFilePrefix="report-all-open"
             />
           ) : activeTab === 'so-itr-list' ? (
             <ItrListView

@@ -20,6 +20,7 @@ import ExcelJS from 'exceljs';
 import {
   applyManualToOrDoResolution,
   buildReportAllRows,
+  countReportAllOpenRows,
   countReportAllRows,
   mapReportAllEditToSourcePatch,
   parseReportAllRowId,
@@ -44,7 +45,7 @@ import {
   STORE_COLUMNS,
 } from '../utils/transferLogic';
 
-test('Template catalog exposes all 12 live built-in app templates + custom templates', () => {
+test('Template catalog exposes all 13 live built-in app templates + custom templates', () => {
   const custom: AiDataset = {
     id: 'custom-1',
     name: 'Rekap Harian',
@@ -53,7 +54,7 @@ test('Template catalog exposes all 12 live built-in app templates + custom templ
     sourceType: 'custom-template',
   };
   const catalog = buildTemplateCatalog(INITIAL_APP_STATE, [custom]);
-  assert.equal(catalog.descriptors.length, 13);
+  assert.equal(catalog.descriptors.length, 14);
   assert.equal(catalog.descriptors[0].name, 'ITR YUNA');
   assert.equal(catalog.descriptors[0].columns.length, 12);
   assert.equal(catalog.descriptors[1].name, 'ITR - TOut - TIn Report YUNA');
@@ -77,7 +78,17 @@ test('Template catalog exposes all 12 live built-in app templates + custom templ
   assert.equal(catalog.descriptors[10].rowCount, 5);
   assert.equal(catalog.descriptors[11].name, 'Report All');
   assert.equal(catalog.descriptors[11].columns.length, REPORT_ALL_COLUMNS.length);
-  assert.equal(catalog.descriptors[12].name, 'Rekap Harian');
+  assert.equal(catalog.descriptors[12].name, 'Report All Open');
+  assert.equal(catalog.descriptors[12].columns.length, REPORT_ALL_COLUMNS.length);
+  const reportAllOpen = catalog.datasetsById.get('tpl-report-all-open')!;
+  assert.ok(reportAllOpen.rows.length > 0);
+  assert.ok(reportAllOpen.rows.length < catalog.datasetsById.get('tpl-report-all')!.rows.length);
+  assert.ok(
+    reportAllOpen.rows.every(
+      (row) => String(row['SO Status / ITR Status'] ?? '').trim().toLowerCase() === 'open'
+    )
+  );
+  assert.equal(catalog.descriptors[13].name, 'Rekap Harian');
 
   const wsPlan = interpretCommandLocally({
     prompt: 'Gabungkan SO WHOLESALE YUNA dan SO WHOLESALE GPS',
@@ -94,11 +105,23 @@ test('Template catalog exposes all 12 live built-in app templates + custom templ
     uploadedFiles: [],
   });
   assert.deepEqual(raPlan.steps[0].sources, ['tpl-report-all']);
+
+  const raOpenPlan = interpretCommandLocally({
+    prompt: 'Tampilkan ringkasan dari Report All Open berdasarkan Brand',
+    selectedTemplateIds: [],
+    catalog,
+    uploadedFiles: [],
+  });
+  assert.deepEqual(raOpenPlan.steps[0].sources, ['tpl-report-all-open']);
 });
 
 test('Report All maps Intercompany SO YUNA, ITR Report YUNA/GPS ITR Number, and SO WHOLESALE YUNA/GPS SO Number into unified docNumber and merges matching operational rows without duplicates', () => {
   const rows = buildReportAllRows(INITIAL_APP_STATE);
   assert.equal(rows.length, countReportAllRows(INITIAL_APP_STATE));
+  assert.equal(
+    rows.filter((row) => String(row.docStatus).trim().toLowerCase() === 'open').length,
+    countReportAllOpenRows(INITIAL_APP_STATE)
+  );
   assert.equal(REPORT_ALL_SOURCES.length, 9);
   assert.equal(REPORT_ALL_COLUMNS.length, 84);
   assert.deepEqual(

@@ -17,6 +17,7 @@ import {
 import {
   applyManualToOrDoResolution,
   buildReportAllRows,
+  filterReportAllOpenRows,
   mapReportAllEditToSourcePatch,
   parseReportAllRowId,
   REPORT_ALL_COLUMNS,
@@ -109,6 +110,9 @@ interface ReportAllGridProps {
   writeBack: ReportAllWriteBackHandlers;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
+  title?: string;
+  lockedStatus?: 'Open';
+  exportFilePrefix?: string;
 }
 
 const ALL_SOURCE_KEYS: ReportAllSourceKey[] = REPORT_ALL_SOURCES.map((s) => s.key);
@@ -118,6 +122,9 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   writeBack,
   onRefresh,
   onNotify,
+  title = 'Report All',
+  lockedStatus,
+  exportFilePrefix = 'report-all',
 }: ReportAllGridProps) {
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
@@ -128,7 +135,11 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   const sourceMenuRef = useRef<HTMLDivElement>(null);
 
   const [brandFilter, setBrandFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState(lockedStatus ?? 'ALL');
+
+  useEffect(() => {
+    setStatusFilter(lockedStatus ?? 'ALL');
+  }, [lockedStatus]);
   const [columnFilters, setColumnFilters] = useState<
     Partial<Record<keyof ReportAllRecord & string, ColumnFilterValue>>
   >({});
@@ -213,9 +224,14 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     [state, selectedSources]
   );
 
-  const allRows = useMemo(
+  const resolvedRows = useMemo(
     () => applyManualToOrDoResolution(baseRows, manualToOrDoMap),
     [baseRows, manualToOrDoMap]
+  );
+
+  const allRows = useMemo(
+    () => (lockedStatus === 'Open' ? filterReportAllOpenRows(resolvedRows) : resolvedRows),
+    [lockedStatus, resolvedRows]
   );
 
   const rowById = useMemo(() => {
@@ -600,16 +616,17 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       });
       await downloadReportAllExcel(
         filteredRows,
-        `report-all-${new Date().toISOString().slice(0, 10)}.xlsx`
+        `${exportFilePrefix}-${new Date().toISOString().slice(0, 10)}.xlsx`,
+        title
       );
       onNotify(
-        `Berhasil mengunduh Excel Report All (${filteredRows.length.toLocaleString('id-ID')} baris).`
+        `Berhasil mengunduh Excel ${title} (${filteredRows.length.toLocaleString('id-ID')} baris).`
       );
     } catch (err) {
       onNotify(
         err instanceof Error
           ? `Gagal membuat file Excel: ${err.message}`
-          : 'Gagal membuat file Excel Report All.'
+          : `Gagal membuat file Excel ${title}.`
       );
     } finally {
       setExportingExcel(false);
@@ -618,20 +635,20 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
 
   const handleOpenImportHint = useCallback(() => {
     onNotify(
-      'Report All terhubung otomatis ke 9 template sumber. Import data langsung melalui template sumbernya.'
+      `${title} terhubung otomatis ke 9 template sumber. Import data langsung melalui template sumbernya.`
     );
-  }, [onNotify]);
+  }, [onNotify, title]);
 
   const handleRestoreAllSources = useCallback(async () => {
     setSelectedSources(new Set(ALL_SOURCE_KEYS));
     setBrandFilter('ALL');
-    setStatusFilter('ALL');
+    setStatusFilter(lockedStatus ?? 'ALL');
     setSearch('');
     setColumnFilters({});
     setSortBy(null);
     setSortPreset('latest-date-number');
     onRefresh();
-  }, [onRefresh]);
+  }, [lockedStatus, onRefresh]);
 
   const sourceButtonLabel = useMemo(() => {
     if (selectedSources.size === ALL_SOURCE_KEYS.length) return 'Semua Template (9)';
@@ -646,7 +663,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white">
       <section
-        aria-label="Filter dan Aksi Report All"
+        aria-label={`Filter dan Aksi ${title}`}
         className="shrink-0 bg-white border-b border-neutral-200/80 px-4 sm:px-6 py-3 space-y-2.5"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -676,7 +693,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
             <button
               type="button"
               onClick={() => setSourceMenuOpen((v) => !v)}
-              aria-label="Filter Sumber Template Report All"
+              aria-label={`Filter Sumber Template ${title}`}
               className="saas-input inline-flex items-center justify-between gap-2 h-8 px-2.5 text-[12.5px] rounded-md min-w-[178px] text-neutral-800 hover:bg-neutral-50"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
@@ -750,7 +767,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
           <select
             value={brandFilter}
             onChange={(e) => setBrandFilter(e.target.value)}
-            aria-label="Filter Brand Report All"
+            aria-label={`Filter Brand ${title}`}
             className="saas-input w-full sm:w-auto h-8 px-2.5 text-[12.5px] rounded-md min-w-[140px]"
           >
             <option value="ALL">Semua Brand</option>
@@ -761,19 +778,28 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
             ))}
           </select>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter Status Report All"
-            className="saas-input w-full sm:w-auto h-8 px-2.5 text-[12.5px] rounded-md min-w-[132px]"
-          >
-            <option value="ALL">Semua Status</option>
-            {uniqueStatuses.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+          {lockedStatus ? (
+            <div
+              aria-label={`Filter Status ${title}`}
+              className="saas-input inline-flex items-center h-8 px-2.5 text-[12.5px] rounded-md min-w-[132px] text-neutral-800"
+            >
+              Status: {lockedStatus} saja
+            </div>
+          ) : (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter Status Report All"
+              className="saas-input w-full sm:w-auto h-8 px-2.5 text-[12.5px] rounded-md min-w-[132px]"
+            >
+              <option value="ALL">Semua Status</option>
+              {uniqueStatuses.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          )}
 
           <select
             value={sortBy ? '__custom__' : sortPreset}
@@ -783,7 +809,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
               setSortBy(null);
               setSortPreset(val as ReportAllSortPreset);
             }}
-            aria-label="Urutan Data Report All"
+            aria-label={`Urutan Data ${title}`}
             data-testid="report-all-sort-preset"
             className="saas-input w-full sm:w-auto h-8 px-2.5 text-[12.5px] rounded-md min-w-[178px] font-medium text-neutral-800"
           >
@@ -848,7 +874,11 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       </section>
 
       <SpreadsheetGrid
-        title="Report All · Gabungan 9 Template"
+        title={
+          lockedStatus === 'Open'
+            ? `${title} · Status Open saja`
+            : `${title} · Gabungan 9 Template`
+        }
         allRows={allRows as unknown as Array<ReportAllRecord & Record<string, unknown>>}
         filteredRows={filteredRows as unknown as Array<ReportAllRecord & Record<string, unknown>>}
         columns={REPORT_ALL_COLUMNS as never}
@@ -864,8 +894,12 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         onOpenImport={handleOpenImportHint}
         onRestoreDemo={handleRestoreAllSources}
         onNotify={onNotify}
-        emptyTitle="Belum ada baris di Report All"
-        emptyDescription="Aktifkan minimal satu dari 9 template sumber atau sesuaikan filter pencarian untuk menampilkan data gabungan."
+        emptyTitle={`Belum ada baris di ${title}`}
+        emptyDescription={
+          lockedStatus === 'Open'
+            ? 'Hanya baris dengan SO Status / ITR Status Open yang tampil di template ini.'
+            : 'Aktifkan minimal satu dari 9 template sumber atau sesuaikan filter pencarian untuk menampilkan data gabungan.'
+        }
         showQueryStructureToggle
         rowLabelKey="docNumber"
       />

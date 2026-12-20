@@ -11,6 +11,7 @@ export type BuiltinTab =
   | 'so-wholesale-gps'
   | 'intercompany'
   | 'report-all'
+  | 'report-all-open'
   | 'so-itr-list'
   | 'store-name'
   | 'sj-keluar'

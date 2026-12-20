@@ -10,7 +10,11 @@ import {
   SO_WHOLESALE_GPS_COLUMNS,
   STORE_COLUMNS,
 } from '../utils/transferLogic';
-import { buildReportAllRows, REPORT_ALL_COLUMNS } from '../utils/reportAllLogic';
+import {
+  buildReportAllRows,
+  filterReportAllOpenRows,
+  REPORT_ALL_COLUMNS,
+} from '../utils/reportAllLogic';
 import type { AiDataset, AiTemplateDescriptor, AiUploadedFile, CellScalar } from './types';
 
 export const CUSTOM_TEMPLATES_STORAGE_KEY = 'yuna_ai_custom_templates_v1';
@@ -289,6 +293,26 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
     description:
       'Gabungan live-link 79 kolom dari 9 template (ITR YUNA, ITR GPS, ITR Report YUNA/GPS, SO YUNA/GPS, SO WHOLESALE YUNA/GPS & Intercompany Report)',
     extract: (state) => mapTypedRowsToDataset(buildReportAllRows(state), REPORT_ALL_COLUMNS),
+  },
+  {
+    id: 'tpl-report-all-open',
+    index: 13,
+    name: 'Report All Open',
+    shortName: 'Template 13 · Report All Open',
+    aliases: [
+      'report all open',
+      'report all status open',
+      'laporan gabungan open',
+      'semua laporan open',
+      'template 13',
+      'template ketigabelas',
+      'template tigabelas',
+      't13',
+    ],
+    description:
+      'Duplikat Report All yang hanya menampilkan baris dengan SO Status / ITR Status Open',
+    extract: (state) =>
+      mapTypedRowsToDataset(filterReportAllOpenRows(buildReportAllRows(state)), REPORT_ALL_COLUMNS),
   },
 ];
 
@@ -601,6 +625,9 @@ export function extractTemplateReferencesFromPrompt(
 
   // 3. Detect built-in or custom template names (longest first so "ITR - TOut - TIn Report GPS" beats "ITR - TOut - TIn Report YUNA" and "ITR YUNA")
   const namedCandidates: Array<{ id: string; pattern: string }> = [
+    { id: 'tpl-report-all-open', pattern: 'report all open' },
+    { id: 'tpl-report-all-open', pattern: 'report all status open' },
+    { id: 'tpl-report-all-open', pattern: 'laporan gabungan open' },
     { id: 'tpl-report-all', pattern: 'report all' },
     { id: 'tpl-report-all', pattern: 'all report' },
     { id: 'tpl-report-all', pattern: 'laporan gabungan' },

@@ -1817,12 +1817,33 @@ let cachedCountDeps: {
   so: PoReportRecord[];
   soGps: PoReportRecord[];
   count: number;
+  openCount: number;
 } | null = null;
+
+export function isReportAllOpenStatus(status: string | undefined | null): boolean {
+  return String(status ?? '').trim().toLowerCase() === 'open';
+}
+
+export function filterReportAllOpenRows(rows: ReportAllRecord[]): ReportAllRecord[] {
+  const openRows: ReportAllRecord[] = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    if (isReportAllOpenStatus(rows[i].docStatus)) openRows.push(rows[i]);
+  }
+  return openRows;
+}
 
 /**
  * Lightweight count matching buildReportAllRows(state).length without allocating 79-field row objects.
  */
 export function countReportAllRows(state: AppStatePayload): number {
+  return computeReportAllCounts(state).count;
+}
+
+export function countReportAllOpenRows(state: AppStatePayload): number {
+  return computeReportAllCounts(state).openCount;
+}
+
+function computeReportAllCounts(state: AppStatePayload): { count: number; openCount: number } {
   const icArr = state.intercompanyReportRecords ?? [];
   const repArr = state.itrReportRecords ?? [];
   const repGpsArr = state.itrReportGpsRecords ?? [];
@@ -1845,7 +1866,7 @@ export function countReportAllRows(state: AppStatePayload): number {
     cachedCountDeps.so === soArr &&
     cachedCountDeps.soGps === soGpsArr
   ) {
-    return cachedCountDeps.count;
+    return { count: cachedCountDeps.count, openCount: cachedCountDeps.openCount };
   }
 
   const itrYunaIdx = indexItrOperational(itrArr);
@@ -1858,22 +1879,38 @@ export function countReportAllRows(state: AppStatePayload): number {
   const consumedSoIds = new Set<string>();
   const consumedSoGpsIds = new Set<string>();
 
-  const dupStats = new Map<string, { count: number; maxOrderQty: number; sumDeliveredQty: number }>();
-  const trackRow = (sourceKey: string, docNo: string | undefined, orderQty: number, deliveredQty: number) => {
+  const dupStats = new Map<
+    string,
+    { count: number; maxOrderQty: number; sumDeliveredQty: number; lastOpen: boolean }
+  >();
+  const trackRow = (
+    sourceKey: string,
+    docNo: string | undefined,
+    orderQty: number,
+    deliveredQty: number,
+    status: string | undefined
+  ) => {
     const doc = normKey(docNo);
     if (!doc) return;
     const gKey = `${sourceKey}::${doc}`;
     const existing = dupStats.get(gKey);
+    const lastOpen = isReportAllOpenStatus(status);
     if (existing) {
       existing.count += 1;
       if (orderQty > existing.maxOrderQty) existing.maxOrderQty = orderQty;
       existing.sumDeliveredQty += deliveredQty;
+      existing.lastOpen = lastOpen;
     } else {
-      dupStats.set(gKey, { count: 1, maxOrderQty: orderQty, sumDeliveredQty: deliveredQty });
+      dupStats.set(gKey, { count: 1, maxOrderQty: orderQty, sumDeliveredQty: deliveredQty, lastOpen });
     }
   };
 
   let count = 0;
+  let openCount = 0;
+  const addRow = (status: string | undefined) => {
+    count += 1;
+    if (isReportAllOpenStatus(status)) openCount += 1;
+  };
 
   for (let i = 0; i < icArr.length; i += 1) {
     const ic = icArr[i];
@@ -1884,13 +1921,15 @@ export function countReportAllRows(state: AppStatePayload): number {
       (ic.poGps && soYunaIdx.byPoGps.get(normKey(ic.poGps))) ||
       undefined;
     if (linkedSo) consumedSoIds.add(linkedSo.id);
+    const status = ic.soStatus || linkedSo?.soStatus || '';
     trackRow(
       'intercompany',
       ic.soYuna || linkedSo?.soYuna,
       Number(ic.soQty) || Number(linkedSo?.soQty) || 0,
-      Number(ic.toQty) || Number(linkedSo?.toQty) || Number(ic.doQty) || Number(linkedSo?.doQty) || 0
+      Number(ic.toQty) || Number(linkedSo?.toQty) || Number(ic.doQty) || Number(linkedSo?.doQty) || 0,
+      status
     );
-    count++;
+    addRow(status);
   }
 
   for (let i = 0; i < repArr.length; i += 1) {
@@ -1901,13 +1940,15 @@ export function countReportAllRows(state: AppStatePayload): number {
       (rep.toNumber && itrYunaIdx.byToNo.get(normKey(rep.toNumber))) ||
       undefined;
     if (linkedOp) consumedItrIds.add(linkedOp.id);
+    const status = rep.itrStatus || linkedOp?.status || '';
     trackRow(
       'report',
       rep.itrNumber || linkedOp?.itrNumber,
       Number(rep.itrQty) || Number(linkedOp?.itrQty) || 0,
-      Number(rep.toQty) || Number(linkedOp?.tOutQty) || 0
+      Number(rep.toQty) || Number(linkedOp?.tOutQty) || 0,
+      status
     );
-    count++;
+    addRow(status);
   }
 
   for (let i = 0; i < repGpsArr.length; i += 1) {
@@ -1918,13 +1959,15 @@ export function countReportAllRows(state: AppStatePayload): number {
       (rep.toNumber && itrGpsIdx.byToNo.get(normKey(rep.toNumber))) ||
       undefined;
     if (linkedOp) consumedItrGpsIds.add(linkedOp.id);
+    const status = rep.itrStatus || linkedOp?.status || '';
     trackRow(
       'report-gps',
       rep.itrNumber || linkedOp?.itrNumber,
       Number(rep.itrQty) || Number(linkedOp?.itrQty) || 0,
-      Number(rep.toQty) || Number(linkedOp?.tOutQty) || 0
+      Number(rep.toQty) || Number(linkedOp?.tOutQty) || 0,
+      status
     );
-    count++;
+    addRow(status);
   }
 
   for (let i = 0; i < wsYunaArr.length; i += 1) {
@@ -1932,13 +1975,15 @@ export function countReportAllRows(state: AppStatePayload): number {
     if (!isNonEmptySoWholesale(ws)) continue;
     const linkedSo = (ws.soNumber && soYunaIdx.bySoNo.get(normKey(ws.soNumber))) || undefined;
     if (linkedSo) consumedSoIds.add(linkedSo.id);
+    const status = ws.soStatus || linkedSo?.soStatus || '';
     trackRow(
       'so-wholesale-yuna',
       ws.soNumber || linkedSo?.soYuna,
       Number(ws.soQty) || Number(linkedSo?.soQty) || 0,
-      Number(linkedSo?.toQty) || Number(ws.doQty) || Number(linkedSo?.doQty) || 0
+      Number(linkedSo?.toQty) || Number(ws.doQty) || Number(linkedSo?.doQty) || 0,
+      status
     );
-    count++;
+    addRow(status);
   }
 
   for (let i = 0; i < wsGpsArr.length; i += 1) {
@@ -1950,47 +1995,50 @@ export function countReportAllRows(state: AppStatePayload): number {
       (ws.refNumber && soGpsIdx.byPoGps.get(normKey(ws.refNumber))) ||
       undefined;
     if (linkedSo) consumedSoGpsIds.add(linkedSo.id);
+    const status = ws.soStatus || linkedSo?.soStatus || '';
     trackRow(
       'so-wholesale-gps',
       ws.soNumber || linkedSo?.soYuna,
       Number(ws.soQty) || Number(linkedSo?.soQty) || 0,
-      Number(linkedSo?.toQty) || Number(ws.doQty) || Number(linkedSo?.doQty) || 0
+      Number(linkedSo?.toQty) || Number(ws.doQty) || Number(linkedSo?.doQty) || 0,
+      status
     );
-    count++;
+    addRow(status);
   }
 
   for (let i = 0; i < itrArr.length; i += 1) {
     const rec = itrArr[i];
     if (!consumedItrIds.has(rec.id) && isNonEmptyItr(rec)) {
-      trackRow('itr', rec.itrNumber, Number(rec.itrQty) || 0, Number(rec.tOutQty) || 0);
-      count++;
+      trackRow('itr', rec.itrNumber, Number(rec.itrQty) || 0, Number(rec.tOutQty) || 0, rec.status);
+      addRow(rec.status);
     }
   }
   for (let i = 0; i < itrGpsArr.length; i += 1) {
     const rec = itrGpsArr[i];
     if (!consumedItrGpsIds.has(rec.id) && isNonEmptyItr(rec)) {
-      trackRow('itr-gps', rec.itrNumber, Number(rec.itrQty) || 0, Number(rec.tOutQty) || 0);
-      count++;
+      trackRow('itr-gps', rec.itrNumber, Number(rec.itrQty) || 0, Number(rec.tOutQty) || 0, rec.status);
+      addRow(rec.status);
     }
   }
   for (let i = 0; i < soArr.length; i += 1) {
     const rec = soArr[i];
     if (!consumedSoIds.has(rec.id) && isNonEmptyPo(rec)) {
-      trackRow('so', rec.soYuna, Number(rec.soQty) || 0, Number(rec.toQty) || Number(rec.doQty) || 0);
-      count++;
+      trackRow('so', rec.soYuna, Number(rec.soQty) || 0, Number(rec.toQty) || Number(rec.doQty) || 0, rec.soStatus);
+      addRow(rec.soStatus);
     }
   }
   for (let i = 0; i < soGpsArr.length; i += 1) {
     const rec = soGpsArr[i];
     if (!consumedSoGpsIds.has(rec.id) && isNonEmptyPo(rec)) {
-      trackRow('so-gps', rec.soYuna, Number(rec.soQty) || 0, Number(rec.toQty) || Number(rec.doQty) || 0);
-      count++;
+      trackRow('so-gps', rec.soYuna, Number(rec.soQty) || 0, Number(rec.toQty) || Number(rec.doQty) || 0, rec.soStatus);
+      addRow(rec.soStatus);
     }
   }
 
   for (const s of dupStats.values()) {
     if (s.count >= 2 && Math.round((s.maxOrderQty - s.sumDeliveredQty) * 100) / 100 > 0.0001) {
       count += 1;
+      if (s.lastOpen) openCount += 1;
     }
   }
 
@@ -2005,9 +2053,10 @@ export function countReportAllRows(state: AppStatePayload): number {
     so: soArr,
     soGps: soGpsArr,
     count,
+    openCount,
   };
 
-  return count;
+  return { count, openCount };
 }
 
 export function parseReportAllRowId(

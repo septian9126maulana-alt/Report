@@ -65,6 +65,7 @@ test('matchSheetNameToTemplate enforces GPS/YUNA/Wholesale/Report separation and
   const catalog = buildImportTargetCatalog();
 
   assert.equal(matchSheetNameToTemplate('Report All', catalog), null);
+  assert.equal(matchSheetNameToTemplate('Report All Open', catalog), null);
   assert.equal(matchSheetNameToTemplate('Ringkasan Gudang', catalog), null);
   assert.equal(matchSheetNameToTemplate('SJ Keluar (TOut)', catalog), null);
   assert.equal(matchSheetNameToTemplate('Catatan Internal', catalog), null);

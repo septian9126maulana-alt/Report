@@ -707,12 +707,13 @@ export async function buildReportAllXlsxBytes(
 
 export async function downloadReportAllExcel(
   rows: ReportAllRecord[],
-  filename = `report-all-${new Date().toISOString().slice(0, 10)}.xlsx`
+  filename = `report-all-${new Date().toISOString().slice(0, 10)}.xlsx`,
+  sheetName = 'Report All'
 ): Promise<number> {
   return downloadStyledTableExcel(
     rows as unknown as Array<Record<string, unknown>>,
     REPORT_ALL_COLUMNS as unknown as GenericColumnDef<Record<string, unknown>>[],
     filename,
-    { sheetName: 'Report All', freezeCols: 2 }
+    { sheetName, freezeCols: 2 }
   );
 }
