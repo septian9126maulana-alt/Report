@@ -45,7 +45,11 @@ import {
   ITR_GPS_COLUMNS,
   SO_WHOLESALE_GPS_COLUMNS,
 } from './utils/transferLogic';
-import { countDisplayedReportAllOpenRows, countDisplayedReportAllRows } from './utils/reportAllLogic';
+import {
+  countDisplayedReportAllOpenRows,
+  countDisplayedReportAllRows,
+  REPORT_ALL_MANUAL_LOOKUP_EVENT,
+} from './utils/reportAllLogic';
 import { TABLE_KEYS, type TableKey } from './lib/tableChunkCodec';
 import type { ActiveTab, BuiltinTab, ITRRecord, KpiFilter } from './types/transfer';
 import { DEFAULT_KPI_LABELS, type CustomTableDef } from './types/customization';
@@ -165,14 +169,14 @@ const BUILTIN_NAV_ITEMS: Array<Omit<NavItemConfig, 'defaultOrder'>> = [
     id: 'report-all',
     label: 'Report All',
     group: 'Laporan',
-    subtitle: 'Template kosong, tidak menampilkan data dan tidak terhubung ke template lain',
+    subtitle: 'Isi nomor manual, lalu baris dan kolom lain muncul sesuai kesamaan di semua template',
     icon: Layers,
   },
   {
     id: 'report-all-open',
     label: 'Report All Open',
     group: 'Laporan',
-    subtitle: 'Duplikat Report All yang juga kosong dan tidak terhubung ke template lain',
+    subtitle: 'Sama seperti Report All, hanya baris status Open yang muncul setelah nomor diisi',
     icon: Layers,
   },
   {
@@ -590,13 +594,19 @@ function AppWorkspace({ rt, bannerMessage, setBannerMessage, showBanner }: AppWo
 
   const deferredStateForCounts = useDeferredValue(state);
   const allTablesReady = TABLE_KEYS.every((key) => readyTables[key]);
+  const [reportAllLookupTick, setReportAllLookupTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setReportAllLookupTick((tick) => tick + 1);
+    window.addEventListener(REPORT_ALL_MANUAL_LOOKUP_EVENT, refresh);
+    return () => window.removeEventListener(REPORT_ALL_MANUAL_LOOKUP_EVENT, refresh);
+  }, []);
   const reportAllCount = useMemo(
     () => (allTablesReady ? countDisplayedReportAllRows(deferredStateForCounts) : 0),
-    [allTablesReady, deferredStateForCounts]
+    [allTablesReady, deferredStateForCounts, reportAllLookupTick]
   );
   const reportAllOpenCount = useMemo(
     () => (allTablesReady ? countDisplayedReportAllOpenRows(deferredStateForCounts) : 0),
-    [allTablesReady, deferredStateForCounts]
+    [allTablesReady, deferredStateForCounts, reportAllLookupTick]
   );
 
   const tabCounts = useMemo<Partial<Record<ActiveTab, number>>>(() => {

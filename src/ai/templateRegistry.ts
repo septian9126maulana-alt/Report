@@ -11,7 +11,8 @@ import {
   STORE_COLUMNS,
 } from '../utils/transferLogic';
 import {
-  getDisplayedReportAllRows,
+  buildManualLookupReportAllRows,
+  loadManualReportAllLookups,
   REPORT_ALL_COLUMNS,
 } from '../utils/reportAllLogic';
 import type { AiDataset, AiTemplateDescriptor, AiUploadedFile, CellScalar } from './types';
@@ -290,9 +291,14 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
       't12',
     ],
     description:
-      'Template Report All yang saat ini kosong dan tidak terhubung ke template lain',
+      'Report All menampilkan baris dan kolom terkait setelah nomor diisi manual',
     extract: (state) =>
-      mapTypedRowsToDataset(getDisplayedReportAllRows(state), REPORT_ALL_COLUMNS),
+      mapTypedRowsToDataset(
+        buildManualLookupReportAllRows(state, loadManualReportAllLookups()).filter(
+          (row) => !row.id.startsWith('manual::')
+        ),
+        REPORT_ALL_COLUMNS
+      ),
   },
   {
     id: 'tpl-report-all-open',
@@ -310,9 +316,14 @@ const BUILTIN_TEMPLATES: BuiltInTemplateMeta[] = [
       't13',
     ],
     description:
-      'Duplikat Report All yang saat ini kosong dan tidak terhubung ke template lain',
+      'Duplikat Report All untuk baris Open setelah nomor diisi manual',
     extract: (state) =>
-      mapTypedRowsToDataset(getDisplayedReportAllRows(state), REPORT_ALL_COLUMNS),
+      mapTypedRowsToDataset(
+        buildManualLookupReportAllRows(state, loadManualReportAllLookups(), {
+          openOnly: true,
+        }).filter((row) => !row.id.startsWith('manual::')),
+        REPORT_ALL_COLUMNS
+      ),
   },
 ];
 

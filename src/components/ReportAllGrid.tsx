@@ -15,20 +15,16 @@ import {
   ID_NUMERIC_COLLATOR,
 } from '../utils/transferLogic';
 import {
-  applyReportAllDisplayResolution,
-  filterReportAllOpenRows,
-  getDisplayedReportAllRows,
-  loadManualSummaryDocMap,
-  loadManualToOrDoMap,
-  manualSummaryDocValueForRow,
-  REPORT_ALL_LIVE_LINK_ENABLED,
-  REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY,
-  REPORT_ALL_MANUAL_TODO_STORAGE_KEY,
+  buildManualLookupReportAllRows,
+  loadManualReportAllLookups,
+  normalizeManualSummaryDocKey,
+  saveManualReportAllLookups,
   mapReportAllEditToSourcePatch,
   parseReportAllRowId,
   REPORT_ALL_COLUMNS,
   REPORT_ALL_SOURCES,
   sortReportAllRows,
+  type ReportAllManualLookup,
   type ReportAllSortPreset,
 } from '../utils/reportAllLogic';
 import { downloadReportAllExcel } from '../utils/reportAllExcelExport';
@@ -152,64 +148,43 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [exportingExcel, setExportingExcel] = useState(false);
 
-  const [manualToOrDoMap, setManualToOrDoMap] = useState(() => loadManualToOrDoMap());
-  const [manualSummaryDocMap, setManualSummaryDocMap] = useState(() => loadManualSummaryDocMap());
+  const [manualLookups, setManualLookups] = useState<ReportAllManualLookup[]>(() =>
+    loadManualReportAllLookups()
+  );
 
-  const persistManualToOrDoMap = useCallback(
-    (
-      updater: (
-        prev: Record<string, { toOrDoNumber?: string; doSectionToOrDoNumber?: string }>
-      ) => Record<string, { toOrDoNumber?: string; doSectionToOrDoNumber?: string }>
-    ) => {
-      setManualToOrDoMap((prev) => {
-        const next = updater(prev);
-        try {
-          if (typeof window !== 'undefined') {
-            window.localStorage.setItem(REPORT_ALL_MANUAL_TODO_STORAGE_KEY, JSON.stringify(next));
-          }
-        } catch {
-          // Ignore storage quota / restricted iframe errors
-        }
-        return next;
-      });
+  const persistManualLookups = useCallback((nextLookups: ReportAllManualLookup[]) => {
+    const saved = saveManualReportAllLookups(nextLookups);
+    setManualLookups(saved);
+  }, []);
+
+  const updateLookupNumber = useCallback(
+    (row: ReportAllRecord | undefined, rowId: string, value: string) => {
+      const typed = value.trim();
+      persistManualLookups(
+        manualLookups.map((lookup) => {
+          if (lookup.id === rowId) return { ...lookup, number: typed };
+          if (!row || row.id.startsWith('manual::')) return lookup;
+          const lookupKey = normalizeManualSummaryDocKey(lookup.number);
+          const rowKey = normalizeManualSummaryDocKey(row.summaryDocNumber || row.docNumber);
+          if (lookupKey && rowKey && lookupKey === rowKey) return { ...lookup, number: typed };
+          return lookup;
+        })
+      );
     },
-    []
+    [manualLookups, persistManualLookups]
   );
 
   const baseRows = useMemo(
-    () => getDisplayedReportAllRows(state, selectedSources),
-    [state, selectedSources]
+    () =>
+      buildManualLookupReportAllRows(state, manualLookups, {
+        openOnly: lockedStatus === 'Open',
+      }),
+    [state, manualLookups, lockedStatus]
   );
 
-  const persistManualSummaryDocMap = useCallback(
-    (updater: (prev: Record<string, string>) => Record<string, string>) => {
-      setManualSummaryDocMap((prev) => {
-        const next = updater(prev);
-        try {
-          if (typeof window !== 'undefined') {
-            window.localStorage.setItem(
-              REPORT_ALL_MANUAL_SUMMARY_DOC_STORAGE_KEY,
-              JSON.stringify(next)
-            );
-          }
-        } catch {
-          // Ignore storage quota / restricted iframe errors
-        }
-        return next;
-      });
-    },
-    []
-  );
+  const scopedBaseRows = baseRows;
 
-  const scopedBaseRows = useMemo(
-    () => (lockedStatus === 'Open' ? filterReportAllOpenRows(baseRows) : baseRows),
-    [baseRows, lockedStatus]
-  );
-
-  const allRows = useMemo(
-    () => applyReportAllDisplayResolution(scopedBaseRows, manualSummaryDocMap, manualToOrDoMap),
-    [scopedBaseRows, manualSummaryDocMap, manualToOrDoMap]
-  );
+  const allRows = scopedBaseRows;
 
   const rowById = useMemo(() => {
     const map = new Map<string, ReportAllRecord>();
@@ -251,6 +226,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
             ? undefined
             : (row) => {
                 const r = row as unknown as ReportAllRecord;
+                if (r.id.startsWith('manual::')) return true;
                 if (brandFilter !== 'ALL' && r.brand !== brandFilter) return false;
                 if (statusFilter !== 'ALL' && r.docStatus !== statusFilter) return false;
                 return true;
@@ -259,18 +235,15 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
     [orderedBaseRows, deferredSearch, brandFilter, statusFilter, columnFilters, sortBy, sortDir]
   );
 
-  const filteredRows = useMemo(
-    () => applyReportAllDisplayResolution(filteredBaseRows, manualSummaryDocMap, manualToOrDoMap),
-    [filteredBaseRows, manualSummaryDocMap, manualToOrDoMap]
-  );
+  const filteredRows = filteredBaseRows;
 
   const isSummaryDocFilled = useCallback(
     (rowId: string) => {
       const row = rowById.get(rowId);
-      if (!row) return Boolean((manualSummaryDocMap[rowId] ?? '').trim());
-      return Boolean(manualSummaryDocValueForRow(row, manualSummaryDocMap));
+      if (!row || row.id.startsWith('manual::')) return false;
+      return Boolean((row.summaryDocNumber || row.docNumber || '').trim());
     },
-    [rowById, manualSummaryDocMap]
+    [rowById]
   );
 
   const handleSortChange = useCallback((colKey: (keyof ReportAllRecord & string) | 'rowNo') => {
@@ -332,10 +305,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   // Direct 2-way write-back to primary report template AND/OR linked operational template
   const handleUpdateCell = useCallback(
     async (rowId: string, colKey: keyof ReportAllRecord & string, value: string) => {
-      if (!REPORT_ALL_LIVE_LINK_ENABLED) {
-        onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
-        return;
-      }
       const row = rowById.get(rowId);
       if (row?.isRemainderRow) {
         onNotify(
@@ -344,26 +313,13 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         return;
       }
       if (colKey === 'summaryDocNumber') {
-        persistManualSummaryDocMap((prev) => ({
-          ...prev,
-          [rowId]: value,
-        }));
+        updateLookupNumber(row, rowId, value);
         return;
       }
       if (!isSummaryDocFilled(rowId)) {
         onNotify(
           'Isi kolom SO YUNA / ITR Number / SO Number / SO GPS secara manual dulu agar data baris ini muncul.'
         );
-        return;
-      }
-      if (colKey === 'toOrDoNumber' || colKey === 'doSectionToOrDoNumber') {
-        persistManualToOrDoMap((prev) => ({
-          ...prev,
-          [rowId]: {
-            ...prev[rowId],
-            [colKey]: value,
-          },
-        }));
         return;
       }
 
@@ -409,26 +365,17 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       }
       await Promise.all(tasks);
     },
-    [rowById, dispatchSingleWriteBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled, title]
+    [rowById, dispatchSingleWriteBack, onNotify, isSummaryDocFilled, updateLookupNumber]
   );
 
   const handleBulkUpdateCells = useCallback(
     async (
       updates: Array<{ rowId: string; colKey: keyof ReportAllRecord & string; value: string }>
     ) => {
-      if (!REPORT_ALL_LIVE_LINK_ENABLED) {
-        onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
-        return;
-      }
       const buckets = new Map<
         ReportAllSourceKey,
         Array<{ rowId: string; colKey: string; value: string }>
       >();
-      const manualUpdates: Array<{
-        rowId: string;
-        colKey: 'toOrDoNumber' | 'doSectionToOrDoNumber';
-        value: string;
-      }> = [];
       const manualSummaryUpdates: Array<{ rowId: string; value: string }> = [];
       let skipped = 0;
 
@@ -455,14 +402,6 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         }
         if (!isSummaryDocFilled(u.rowId)) {
           skipped++;
-          continue;
-        }
-        if (u.colKey === 'toOrDoNumber' || u.colKey === 'doSectionToOrDoNumber') {
-          manualUpdates.push({
-            rowId: u.rowId,
-            colKey: u.colKey,
-            value: u.value,
-          });
           continue;
         }
         const parsed = row
@@ -495,26 +434,20 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
       }
 
       if (manualSummaryUpdates.length > 0) {
-        persistManualSummaryDocMap((prev) => {
-          const next = { ...prev };
-          for (const mu of manualSummaryUpdates) {
-            next[mu.rowId] = mu.value;
-          }
-          return next;
-        });
-      }
-
-      if (manualUpdates.length > 0) {
-        persistManualToOrDoMap((prev) => {
-          const next = { ...prev };
-          for (const mu of manualUpdates) {
-            next[mu.rowId] = {
-              ...next[mu.rowId],
-              [mu.colKey]: mu.value,
-            };
-          }
-          return next;
-        });
+        let nextLookups = manualLookups;
+        for (const mu of manualSummaryUpdates) {
+          const row = rowById.get(mu.rowId);
+          const typed = mu.value.trim();
+          nextLookups = nextLookups.map((lookup) => {
+            if (lookup.id === mu.rowId) return { ...lookup, number: typed };
+            if (!row || row.id.startsWith('manual::')) return lookup;
+            const lookupKey = normalizeManualSummaryDocKey(lookup.number);
+            const rowKey = normalizeManualSummaryDocKey(row.summaryDocNumber || row.docNumber);
+            if (lookupKey && rowKey && lookupKey === rowKey) return { ...lookup, number: typed };
+            return lookup;
+          });
+        }
+        persistManualLookups(nextLookups);
       }
 
       const tasks: Array<Promise<void>> = [];
@@ -560,71 +493,32 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         );
       }
     },
-    [rowById, writeBack, onNotify, persistManualToOrDoMap, persistManualSummaryDocMap, isSummaryDocFilled, title]
+    [rowById, writeBack, onNotify, isSummaryDocFilled, manualLookups, persistManualLookups]
   );
 
   const handleBulkDeleteRows = useCallback(
     async (ids: string[]) => {
-      if (!REPORT_ALL_LIVE_LINK_ENABLED) {
-        onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
-        return;
-      }
-      const buckets = new Map<ReportAllSourceKey, string[]>();
-      let blocked = 0;
+      const removeKeys = new Set<string>();
       for (const id of ids) {
-        if (rowById.get(id)?.isRemainderRow) continue;
-        if (!isSummaryDocFilled(id)) {
-          blocked++;
+        const row = rowById.get(id);
+        if (!row || row.isRemainderRow) continue;
+        if (row.id.startsWith('manual::')) {
+          removeKeys.add(row.id);
           continue;
         }
-        const parsed = parseReportAllRowId(id);
-        if (!parsed) continue;
-        const list = buckets.get(parsed.sourceKey) ?? [];
-        list.push(parsed.sourceRecordId);
-        buckets.set(parsed.sourceKey, list);
+        const rowKey = normalizeManualSummaryDocKey(row.summaryDocNumber || row.docNumber);
+        if (rowKey) removeKeys.add(rowKey);
       }
-
-      const tasks: Array<Promise<void>> = [];
-      for (const [srcKey, srcIds] of buckets.entries()) {
-        if (srcIds.length === 0) continue;
-        switch (srcKey) {
-          case 'itr':
-            tasks.push(writeBack.bulkDeleteItr(srcIds));
-            break;
-          case 'itr-gps':
-            tasks.push(writeBack.bulkDeleteItrGps(srcIds));
-            break;
-          case 'report':
-            tasks.push(writeBack.bulkDeleteItrReport(srcIds));
-            break;
-          case 'report-gps':
-            tasks.push(writeBack.bulkDeleteItrReportGps(srcIds));
-            break;
-          case 'so':
-            tasks.push(writeBack.bulkDeleteSoReport(srcIds));
-            break;
-          case 'so-gps':
-            tasks.push(writeBack.bulkDeleteSoGpsReport(srcIds));
-            break;
-          case 'so-wholesale-yuna':
-            tasks.push(writeBack.bulkDeleteSoWholesaleYuna(srcIds));
-            break;
-          case 'so-wholesale-gps':
-            tasks.push(writeBack.bulkDeleteSoWholesaleGps(srcIds));
-            break;
-          case 'intercompany':
-            tasks.push(writeBack.bulkDeleteIntercompany(srcIds));
-            break;
-        }
-      }
-      await Promise.all(tasks);
-      if (blocked > 0 && tasks.length === 0) {
-        onNotify(
-          'Isi kolom SO YUNA / ITR Number / SO Number / SO GPS secara manual dulu sebelum menghapus baris.'
-        );
-      }
+      persistManualLookups(
+        manualLookups.filter((lookup) => {
+          if (removeKeys.has(lookup.id)) return false;
+          const lookupKey = normalizeManualSummaryDocKey(lookup.number);
+          return !lookupKey || !removeKeys.has(lookupKey);
+        })
+      );
+      onNotify('Baris Report All dihapus. Data template sumber tidak diubah.');
     },
-    [writeBack, rowById, isSummaryDocFilled, onNotify, title]
+    [rowById, manualLookups, persistManualLookups, onNotify]
   );
 
   const handleExportExcel = async () => {
@@ -659,7 +553,9 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
   };
 
   const handleOpenImportHint = useCallback(() => {
-    onNotify(`${title} tidak menampilkan data dan tidak terhubung ke template lain.`);
+    onNotify(
+      `Isi kolom SO YUNA / ITR Number / SO Number / SO GPS secara manual. Setelah terisi, baris dan kolom lain muncul sesuai nomor yang sama di semua template.`
+    );
   }, [onNotify, title]);
 
   const handleRestoreAllSources = useCallback(async () => {
@@ -765,7 +661,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
               <strong className="font-mono text-neutral-900">
                 {filteredRows.length.toLocaleString('id-ID')}
               </strong>{' '}
-              baris. Template ini tidak terhubung ke template lain.
+              baris. Isi nomor secara manual agar data template lain muncul.
             </span>
             <span className="hidden md:inline text-neutral-300">|</span>
             <span className="inline-flex items-center gap-2 text-[11px] text-neutral-500">
@@ -812,7 +708,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         title={
           lockedStatus === 'Open'
             ? `${title} · Status Open saja`
-            : `${title} · Tidak terhubung`
+            : `${title} · Isi nomor manual`
         }
         allRows={allRows as unknown as Array<ReportAllRecord & Record<string, unknown>>}
         filteredRows={filteredRows as unknown as Array<ReportAllRecord & Record<string, unknown>>}
@@ -830,7 +726,7 @@ export const ReportAllGrid = React.memo(function ReportAllGrid({
         onRestoreDemo={handleRestoreAllSources}
         onNotify={onNotify}
         emptyTitle={`Belum ada baris di ${title}`}
-        emptyDescription="Template ini tidak menampilkan data dan tidak terhubung ke template lain."
+        emptyDescription="Isi kolom SO YUNA / ITR Number / SO Number / SO GPS secara manual agar baris dan kolom lain muncul sesuai nomornya."
         hideEmptyActions
         showQueryStructureToggle
         rowLabelKey="docNumber"

@@ -9,6 +9,7 @@ import {
   countReportAllOpenRows,
   countReportAllRows,
   filterReportAllOpenRows,
+  buildManualLookupReportAllRows,
   getDisplayedReportAllRows,
 } from './reportAllLogic';
 import { createEmptyPoReportDefaults, createEmptySoWholesaleDefaults } from './transferLogic';
@@ -342,4 +343,91 @@ test('Report All keeps summary SO/ITR number manual and shows linked template co
   assert.equal(filled.brand, 'COLUMBIA SPORTSWEAR');
   assert.equal(filled.docNumber, 'ITR-263305113-Y');
   assert.equal(filled.fromWh, 'YRG10001');
+});
+
+test('Report All reveals matching rows and linked columns only after the summary number is filled manually', () => {
+  const state = makeBaseState({
+    itrRecords: [
+      {
+        id: 'itr-linked',
+        rowNo: 1,
+        itrNumber: '263305113',
+        postingDate: '14.12.26',
+        dateOfUpdate: '14.12.26',
+        dueDate: '14.01.27',
+        generationTime: '17:44',
+        filter: '',
+        fromWarehouse: 'YRG10001',
+        toWarehouse: 'YNSIAREG',
+        storeName: '',
+        customerVendorCode: '',
+        itrQty: 106,
+        remarks: '',
+        status: 'Open',
+        brand: 'COLUMBIA SPORTSWEAR',
+        reason: 'New Allocation',
+        prepare: 'Siap',
+        dateCopy: '20.12.26',
+        datePicking: '20.12.26',
+        toNumber: '',
+        tOutQty: 0,
+        updatedAt: '2026-12-20T00:00:00Z',
+      } as never,
+    ],
+    itrReportRecords: [
+      {
+        id: 'rep-linked',
+        rowNo: 1,
+        brand: 'COLUMBIA SPORTSWEAR',
+        itrNumber: '263305113',
+        itrStatus: 'Open',
+        itrDate: '14.12.26',
+        fromWh: 'YRG10001',
+        toWh: 'YNSIAREG',
+        reason: 'New Allocation',
+        itrQty: 106,
+        toNumber: '263509999',
+        iReapToDocNumber: '',
+        toStatusCancel: '',
+        toDate: '',
+        toQty: 0,
+        tInNumber: '',
+        iReapTInDocNumber: '',
+        tInStatusCancel: '',
+        tInDate: '',
+        tInQty: 0,
+        itrRemarks: '',
+        toRemarks: '',
+        updatedAt: '2026-12-20T00:00:00Z',
+      },
+    ],
+  });
+
+  const blankRows = buildManualLookupReportAllRows(state, [{ id: 'manual::1', number: '' }]);
+  assert.equal(blankRows.length, 1);
+  assert.equal(blankRows[0].summaryDocNumber, '');
+  assert.equal(blankRows[0].brand, '');
+  assert.equal(blankRows[0].fromWh, '');
+
+  const filledRows = buildManualLookupReportAllRows(state, [
+    { id: 'manual::1', number: 'ITR-263305113-Y' },
+  ]);
+  const matched = filledRows.filter((row) => !row.id.startsWith('manual::'));
+  assert.ok(matched.length >= 1);
+  assert.ok(matched.some((row) => row.brand === 'COLUMBIA SPORTSWEAR'));
+  assert.ok(matched.some((row) => row.fromWh === 'YRG10001' || row.prepare === 'Siap'));
+  assert.ok(matched.some((row) => row.toNumber === 'TO-263509999-Y' || row.toOrDoNumber === 'TO-263509999-Y'));
+  assert.equal(filledRows[filledRows.length - 1].id.startsWith('manual::'), true);
+  assert.equal(filledRows[filledRows.length - 1].summaryDocNumber, '');
+
+  const openRows = buildManualLookupReportAllRows(
+    state,
+    [{ id: 'manual::1', number: '263305113' }],
+    { openOnly: true }
+  );
+  const openMatched = openRows.filter((row) => !row.id.startsWith('manual::'));
+  assert.ok(openMatched.length >= 1);
+  assert.ok(openMatched.every((row) => String(row.docStatus).trim().toLowerCase() === 'open'));
+  assert.equal(openRows[openRows.length - 1].id.startsWith('manual::'), true);
+  assert.equal(openRows[openRows.length - 1].summaryDocNumber, '');
 });

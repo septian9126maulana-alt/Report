@@ -1922,12 +1922,12 @@ export function getDisplayedReportAllRows(
   return applyReportAllDisplayResolution(buildReportAllRows(state, selectedSources));
 }
 
-export function countDisplayedReportAllRows(_state: AppStatePayload): number {
-  return REPORT_ALL_LIVE_LINK_ENABLED ? countReportAllRows(_state) : 0;
+export function countDisplayedReportAllRows(state: AppStatePayload): number {
+  return countManualLookupReportAllRows(state, loadManualReportAllLookups(), false);
 }
 
-export function countDisplayedReportAllOpenRows(_state: AppStatePayload): number {
-  return REPORT_ALL_LIVE_LINK_ENABLED ? countReportAllOpenRows(_state) : 0;
+export function countDisplayedReportAllOpenRows(state: AppStatePayload): number {
+  return countManualLookupReportAllRows(state, loadManualReportAllLookups(), true);
 }
 
 function computeReportAllCounts(state: AppStatePayload): { count: number; openCount: number } {
@@ -2882,7 +2882,7 @@ function rowMatchesManualSummaryDoc(row: ReportAllRecord, manualVal: string): bo
 export function normalizeManualSummaryDocKey(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  const stripped = trimmed
+  const stripped = stripKnownNumberAffixes(trimmed) || trimmed
     .replace(/^(?:ITR|SO)-/i, '')
     .replace(/-(?:YW|GW|In|Y|G)$/i, '')
     .trim();
@@ -2974,6 +2974,152 @@ export function applyReportAllDisplayResolution(
     if (manualSummaryDocValueForRow(base, summaryMap)) return row;
     return copyReportAllAutoNumbers(blankReportAllDisplayRow(base), base);
   });
+}
+
+export const REPORT_ALL_MANUAL_LOOKUP_STORAGE_KEY = 'report_all_manual_lookup_v1';
+export const REPORT_ALL_MANUAL_LOOKUP_EVENT = 'report-all-manual-lookup-changed';
+
+export interface ReportAllManualLookup {
+  id: string;
+  number: string;
+}
+
+export function createManualReportAllLookupId(): string {
+  return `manual::${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function ensureManualReportAllLookups(
+  lookups: ReportAllManualLookup[]
+): ReportAllManualLookup[] {
+  const next = lookups
+    .filter((item) => item && typeof item.id === 'string')
+    .map((item) => ({ id: item.id, number: String(item.number ?? '') }));
+  if (next.length === 0 || next[next.length - 1].number.trim()) {
+    next.push({ id: createManualReportAllLookupId(), number: '' });
+  }
+  return next;
+}
+
+export function loadManualReportAllLookups(): ReportAllManualLookup[] {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return ensureManualReportAllLookups([]);
+  }
+  try {
+    const raw = window.localStorage.getItem(REPORT_ALL_MANUAL_LOOKUP_STORAGE_KEY);
+    if (!raw) return ensureManualReportAllLookups([]);
+    const parsed = JSON.parse(raw);
+    return ensureManualReportAllLookups(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return ensureManualReportAllLookups([]);
+  }
+}
+
+export function saveManualReportAllLookups(lookups: ReportAllManualLookup[]): ReportAllManualLookup[] {
+  const next = ensureManualReportAllLookups(lookups);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(REPORT_ALL_MANUAL_LOOKUP_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(REPORT_ALL_MANUAL_LOOKUP_EVENT));
+    } catch {
+      // Ignore storage quota / restricted iframe errors
+    }
+  }
+  return next;
+}
+
+export function createManualReportAllEntryRow(
+  lookup: ReportAllManualLookup,
+  rowNo: number
+): ReportAllRecord {
+  const typed = lookup.number.trim();
+  return {
+    ...makeEmptyReportAllRow(rowNo, 'report', '', lookup.id, '', []),
+    id: lookup.id,
+    sourceRecordId: lookup.id,
+    summaryDocNumber: typed,
+    docNumber: typed,
+  };
+}
+
+function sourceRowMatchesLookup(row: ReportAllRecord, typed: string): boolean {
+  if (rowMatchesManualSummaryDoc(row, typed)) return true;
+  const norm = normalizeManualSummaryDocKey(typed);
+  if (!norm) return false;
+  const extras = [row.poGps, row.doNumber, row.toNumber, row.tiNumber, row.toReturNumber, row.tiReturNumber];
+  for (let i = 0; i < extras.length; i += 1) {
+    const raw = (extras[i] || '').trim();
+    if (!raw) continue;
+    if (raw.toLowerCase() === typed.toLowerCase() || normalizeManualSummaryDocKey(raw) === norm) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Report All stays blank until `SO YUNA / ITR Number / SO Number / SO GPS`
+ * is filled manually. A typed number then reveals every matching row and
+ * linked column from all source templates.
+ */
+export function buildManualLookupReportAllRows(
+  state: AppStatePayload,
+  lookups: ReportAllManualLookup[],
+  options?: { openOnly?: boolean }
+): ReportAllRecord[] {
+  const normalizedLookups = ensureManualReportAllLookups(lookups);
+  const hasTypedNumber = normalizedLookups.some((item) => item.number.trim());
+  const sourceRows = hasTypedNumber ? buildReportAllRows(state) : [];
+  const scopedRows = options?.openOnly ? filterReportAllOpenRows(sourceRows) : sourceRows;
+  const rows: ReportAllRecord[] = [];
+  const seen = new Set<string>();
+
+  for (let i = 0; i < normalizedLookups.length; i += 1) {
+    const lookup = normalizedLookups[i];
+    const typed = lookup.number.trim();
+    if (!typed) {
+      rows.push(createManualReportAllEntryRow(lookup, rows.length + 1));
+      continue;
+    }
+
+    const matchedIds = new Set<string>();
+    for (let r = 0; r < scopedRows.length; r += 1) {
+      const row = scopedRows[r];
+      if (row.isRemainderRow) continue;
+      if (sourceRowMatchesLookup(row, typed)) matchedIds.add(row.id);
+    }
+
+    if (matchedIds.size === 0) {
+      rows.push(createManualReportAllEntryRow(lookup, rows.length + 1));
+      continue;
+    }
+
+    for (let r = 0; r < sourceRows.length; r += 1) {
+      const row = sourceRows[r];
+      const parentId = row.isRemainderRow && row.id.endsWith(REMAINDER_ROW_SUFFIX)
+        ? row.id.slice(0, -REMAINDER_ROW_SUFFIX.length)
+        : row.id;
+      if (!matchedIds.has(parentId) || seen.has(row.id)) continue;
+      if (options?.openOnly && !row.isRemainderRow && !isReportAllOpenStatus(row.docStatus)) continue;
+      seen.add(row.id);
+      rows.push({
+        ...row,
+        rowNo: rows.length + 1,
+      });
+    }
+  }
+
+  return rows;
+}
+
+export function countManualLookupReportAllRows(
+  state: AppStatePayload,
+  lookups: ReportAllManualLookup[] = loadManualReportAllLookups(),
+  openOnly = false
+): number {
+  if (!lookups.some((item) => item.number.trim())) return 0;
+  return buildManualLookupReportAllRows(state, lookups, { openOnly }).filter(
+    (row) => !row.id.startsWith('manual::')
+  ).length;
 }
 
 
