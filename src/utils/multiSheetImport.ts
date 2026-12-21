@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { plainExcelCellText } from './excelNumberText';
 import { readXlsxFast, type FastXlsxProgress } from './fastXlsxReader';
 import type {
   BuiltinTab,
@@ -732,27 +733,21 @@ function extractDenseSheetRows(ws: XLSX.WorkSheet | undefined): string[][] {
       : undefined;
 
   if (!denseGrid) {
-    const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      raw: false,
-      defval: '',
-      blankrows: false,
-    });
+    const ref = ws['!ref'];
+    if (!ref) return [];
+    const range = XLSX.utils.decode_range(ref);
     const out: string[][] = [];
-    for (let i = 0; i < rawRows.length; i += 1) {
-      const r = rawRows[i];
-      if (!Array.isArray(r) || r.length === 0) continue;
-      let end = r.length;
-      while (end > 0 && (r[end - 1] === undefined || r[end - 1] === null || String(r[end - 1]).trim() === '')) {
-        end -= 1;
+    for (let r = range.s.r; r <= range.e.r; r += 1) {
+      const arr: string[] = [];
+      let lastNonEmpty = -1;
+      for (let c = range.s.c; c <= range.e.c; c += 1) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })] as XLSX.CellObject | undefined;
+        const text = cell ? plainExcelCellText(cell) : '';
+        arr.push(text);
+        if (text) lastNonEmpty = arr.length - 1;
       }
-      if (end === 0) continue;
-      const arr = new Array<string>(end);
-      for (let c = 0; c < end; c += 1) {
-        const v = r[c];
-        arr[c] = v === undefined || v === null ? '' : typeof v === 'string' ? v.trim() : String(v).trim();
-      }
-      out.push(arr);
+      if (lastNonEmpty < 0) continue;
+      out.push(arr.slice(0, lastNonEmpty + 1));
     }
     return out;
   }
@@ -765,8 +760,8 @@ function extractDenseSheetRows(ws: XLSX.WorkSheet | undefined): string[][] {
     while (end > 0) {
       const cell = row[end - 1];
       if (cell) {
-        const raw = cell.t === 's' ? cell.v : cell.w !== undefined ? cell.w : cell.v;
-        if (raw !== undefined && raw !== null && String(raw).trim() !== '') break;
+        const raw = plainExcelCellText(cell);
+        if (raw !== '') break;
       }
       end -= 1;
     }
@@ -778,13 +773,7 @@ function extractDenseSheetRows(ws: XLSX.WorkSheet | undefined): string[][] {
         arr[c] = '';
         continue;
       }
-      const raw = cell.t === 's' ? cell.v : cell.w !== undefined ? cell.w : cell.v;
-      arr[c] =
-        raw === undefined || raw === null
-          ? ''
-          : typeof raw === 'string'
-            ? raw.trim()
-            : String(raw).trim();
+      arr[c] = plainExcelCellText(cell);
     }
     out.push(arr);
   }

@@ -503,7 +503,11 @@ function parseDenseWorksheet(
     if (cell.t === 'b') {
       return { value: cell.v ? 'TRUE' : 'FALSE', formula, hasContent: true };
     }
-    const text = (cell.w ?? (cell.v !== undefined ? String(cell.v) : '')).trim();
+    const text = (
+      cell.t === 'n' && typeof cell.v === 'number' && cell.w && /[eE][+-]?\d+/.test(cell.w)
+        ? String(cell.v)
+        : (cell.w ?? (cell.v !== undefined ? String(cell.v) : ''))
+    ).trim();
     const hasContent = text !== '' || Boolean(formula);
     return { value: parseScalarCell(text), formula, hasContent };
   };

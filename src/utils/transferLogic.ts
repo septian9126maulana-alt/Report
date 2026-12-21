@@ -20,6 +20,7 @@ import {
   matchesCompiledColumnFilter,
   parseDateToSortKey,
 } from './dateFilter';
+import { normalizeScientificMatrix } from './excelNumberText';
 import { stripKnownNumberAffixes } from './templateNumberFormat';
 
 export const ID_NUMERIC_COLLATOR = new Intl.Collator('id', { numeric: true });
@@ -782,7 +783,7 @@ export function parseDelimitedText(raw: string): string[][] {
       }
       rows[i] = cols;
     }
-    return rows;
+    return normalizeScientificMatrix(rows);
   }
 
   const rows: string[][] = [];
@@ -836,7 +837,7 @@ export function parseDelimitedText(raw: string): string[][] {
   flushCell(len);
   rows.push(currentRow);
 
-  return rows;
+  return normalizeScientificMatrix(rows);
 }
 
 // ============================================================================

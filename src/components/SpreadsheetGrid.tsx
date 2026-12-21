@@ -35,6 +35,12 @@ import {
   formatGridNumberDisplay,
   persistGridNumberValue,
 } from '../utils/templateNumberFormat';
+import {
+  correctScientificNotation,
+  isScientificNotation,
+  restoreLongNumberFromContext,
+  tsvFromExcelHtml,
+} from '../utils/excelNumberText';
 import { useManualEdit } from '../contexts/ManualEditContext';
 import { ColumnFilterButton } from './ColumnFilterButton';
 
@@ -420,6 +426,12 @@ function GridRowInner<T extends { id: string } & Record<string, unknown>>({
           displayVal = Number(rawValue) === 0 ? '' : String(rawValue ?? '');
         } else {
           displayVal = rawValue == null ? '' : String(rawValue);
+          if (isScientificNotation(displayVal)) {
+            displayVal = correctScientificNotation(
+              displayVal,
+              Object.values(rec).filter((value): value is string => typeof value === 'string')
+            );
+          }
           displayVal = formatGridNumberDisplay(displayVal, col.label, title);
         }
 
@@ -1588,7 +1600,8 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
     const activeTag = document.activeElement?.tagName.toLowerCase();
     if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
 
-    const text = e.clipboardData.getData('text/plain');
+    const htmlTsv = tsvFromExcelHtml(e.clipboardData.getData('text/html'));
+    const text = htmlTsv || e.clipboardData.getData('text/plain');
     if (!text) return;
 
     const matrix = parseDelimitedText(text);
@@ -1608,7 +1621,11 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
         for (let cOffset = 0; cOffset < rowCells.length; cOffset += 1) {
           const targetCol = visibleColumns[startColIdx + cOffset];
           if (!targetCol || targetCol.editable === false) continue;
-          cellMap[targetCol.key] = persistGridNumberValue(rowCells[cOffset], targetCol.label, title);
+          cellMap[targetCol.key] = persistGridNumberValue(
+            restoreLongNumberFromContext(rowCells[cOffset], rowCells),
+            targetCol.label,
+            title
+          );
         }
         return cellMap;
       });
@@ -1642,7 +1659,14 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
           updates.push({
             rowId: rId,
             colKey: visibleColumns[c].key,
-            value: persistGridNumberValue(singleVal, visibleColumns[c].label, title),
+            value: persistGridNumberValue(
+              restoreLongNumberFromContext(singleVal, [
+                ...Object.values(visibleRows[r]).filter((item): item is string => typeof item === 'string'),
+                singleVal,
+              ]),
+              visibleColumns[c].label,
+              title
+            ),
           });
         }
       }
@@ -1657,7 +1681,14 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
             updates.push({
               rowId: targetRow.id,
               colKey: targetCol.key,
-              value: persistGridNumberValue(rowCells[cOffset], targetCol.label, title),
+              value: persistGridNumberValue(
+              restoreLongNumberFromContext(rowCells[cOffset], [
+                ...Object.values(targetRow).filter((item): item is string => typeof item === 'string'),
+                ...rowCells,
+              ]),
+              targetCol.label,
+              title
+            ),
             });
           }
         } else if (onAppendRowsFromPaste) {
@@ -1665,7 +1696,11 @@ export function SpreadsheetGrid<T extends { id: string } & Record<string, unknow
           for (let cOffset = 0; cOffset < rowCells.length; cOffset += 1) {
             const targetCol = visibleColumns[startColIdx + cOffset];
             if (!targetCol || targetCol.editable === false) continue;
-            cellMap[targetCol.key] = persistGridNumberValue(rowCells[cOffset], targetCol.label, title);
+            cellMap[targetCol.key] = persistGridNumberValue(
+              restoreLongNumberFromContext(rowCells[cOffset], rowCells),
+              targetCol.label,
+              title
+            );
           }
           overflowRowsCells.push(cellMap);
         }

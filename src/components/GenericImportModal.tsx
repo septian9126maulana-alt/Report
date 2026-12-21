@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Trash2, Upload, X, Zap } from 'lucide-react';
 import type { GenericColumnDef } from '../types/transfer';
 import { parseDelimitedText } from '../utils/transferLogic';
+import { tsvFromExcelHtml } from '../utils/excelNumberText';
 
 interface GenericImportModalProps<T extends Record<string, unknown>> {
   open: boolean;
@@ -234,11 +235,15 @@ export function GenericImportModal<T extends Record<string, unknown>>({
 
   // Intercept large clipboard payloads BEFORE the browser tries to lay out 31,000+ DOM lines in <textarea>
   const handleTextareaPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const pasted = e.clipboardData?.getData('text/plain');
+    const htmlTsv = tsvFromExcelHtml(e.clipboardData?.getData('text/html') ?? '');
+    const pasted = htmlTsv || e.clipboardData?.getData('text/plain');
     if (!pasted) return;
 
     const shouldIntercept =
-      pasted.length > LARGE_TEXT_THRESHOLD || isLargeBuffer || autoImportOnPaste;
+      Boolean(htmlTsv) ||
+      pasted.length > LARGE_TEXT_THRESHOLD ||
+      isLargeBuffer ||
+      autoImportOnPaste;
     if (!shouldIntercept) return;
 
     e.preventDefault();
