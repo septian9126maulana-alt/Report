@@ -43,6 +43,7 @@ import type {
   SoWholesaleRecord,
   StoreItem,
 } from './src/types/transfer';
+import { normalizeRecordsScientificNumbers } from './src/utils/excelNumberText';
 import { registerAiRoutes } from './serverAi';
 import {
   createDefaultAppCustomization,
@@ -238,6 +239,20 @@ function loadState(): AppStatePayload {
 
 let appState: AppStatePayload = loadState();
 let stateRevision = 1;
+
+function normalizeLoadedScientificNumbers(state: AppStatePayload): boolean {
+  let changed = false;
+  for (const rows of Object.values(state)) {
+    if (Array.isArray(rows) && normalizeRecordsScientificNumbers(rows as Array<Record<string, unknown>>)) {
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+if (normalizeLoadedScientificNumbers(appState)) {
+  fs.writeFileSync(STATE_FILE, JSON.stringify(appState), 'utf8');
+}
 
 // Debounced async disk persistence (0ms stall on mutations, coalesced writes, guaranteed flush on exit)
 let persistTimer: ReturnType<typeof setTimeout> | null = null;

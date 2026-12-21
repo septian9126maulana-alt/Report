@@ -36,6 +36,7 @@ import {
 } from '../lib/firestoreStore';
 import type { LocalDataSummary } from '../components/CloudSyncModal';
 import { safeNum, safeStatus, sanitizeDocId } from '../lib/firestoreSanitize';
+import { normalizeRecordsScientificNumbers } from '../utils/excelNumberText';
 import {
   encodeTableRowsCompactPayload,
   TABLE_CHUNK_ENCODING,
@@ -338,6 +339,7 @@ export function useRealtimeTransfers() {
             revisionRef.current = Math.max(revisionRef.current, tableData.revision);
           }
           const rows = Array.isArray(tableData.rows) ? tableData.rows : [];
+          normalizeRecordsScientificNumbers(rows as unknown as Array<Record<string, unknown>>);
           const nextState = { ...stateRef.current, [key]: rows } as AppStatePayload;
           stateRef.current = nextState;
           setState(nextState);
@@ -409,8 +411,14 @@ export function useRealtimeTransfers() {
       // Static hosts such as Vercel have no /api backend. Keep the in-memory seed
       // instead of leaving tables empty after a failed progressive load.
       if (revisionRef.current === 0) {
-        stateRef.current = INITIAL_APP_STATE;
-        setState(INITIAL_APP_STATE);
+        const seeded = structuredClone(INITIAL_APP_STATE);
+        for (const rows of Object.values(seeded)) {
+          if (Array.isArray(rows)) {
+            normalizeRecordsScientificNumbers(rows as unknown as Array<Record<string, unknown>>);
+          }
+        }
+        stateRef.current = seeded;
+        setState(seeded);
         setLocalSummary(summarizeState(INITIAL_APP_STATE));
       }
       markTablesReady(TABLE_KEYS, true);

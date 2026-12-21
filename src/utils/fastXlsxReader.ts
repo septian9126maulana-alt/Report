@@ -10,6 +10,8 @@
  * SAP dates (`DD.MM.YY`), times (`HH:mm`), shared strings, inline strings, and numeric precision.
  */
 
+import { expandScientificNotation, plainExcelNumber } from './excelNumberText';
+
 export interface FastXlsxSheetRaw {
   name: string;
   rows: string[][];
@@ -457,10 +459,13 @@ function formatNumericRaw(raw: string, styleKind: CellStyleKind, date1904: boole
   const num = Number(raw);
   if (!Number.isFinite(num)) return raw;
   const rounded = Math.round(num);
-  if (Math.abs(num - rounded) < 1e-9 && Math.abs(rounded) < 1e15) {
+  if (Math.abs(num - rounded) < 1e-9 && Math.abs(rounded) <= Number.MAX_SAFE_INTEGER) {
     return String(rounded);
   }
-  return String(Number(num.toPrecision(12)));
+  if (/[eE]/.test(raw)) {
+    return expandScientificNotation(raw) ?? plainExcelNumber(num);
+  }
+  return plainExcelNumber(num);
 }
 
 function parseWorksheetXml(
